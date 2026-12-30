@@ -50,27 +50,6 @@ const I18N = {
   }
 };
 
-const SAMPLE_QUESTIONS = [
-  {
-    id: "sample_1",
-    number: "Q.14/120",
-    marking: "+1 / -0.25",
-    topic: "Steel Structures",
-    question:
-      "As per IS 800:2007, the maximum effective slenderness ratio of a compression member carrying dead and imposed loads is:",
-    options: [
-      { key: "A", text: "180" },
-      { key: "B", text: "250" },
-      { key: "C", text: "350" },
-      { key: "D", text: "400" }
-    ],
-    answer: "A",
-    explanation: "IS 800:2007 Table 3 specifies 180 for compression members under dead and imposed loads.",
-    sourcePage: "PDF A p.52",
-    snippet: "IS 800 Table 3: compression member under dead and imposed loads, KL/r limit 180."
-  }
-];
-
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -110,6 +89,7 @@ function initApp() {
     cache.saveState({ activeTab: tab });
     if (tab === "progress") renderProgressSummary();
     if (tab === "tests") renderCustomTests();
+    if (tab === "notes") renderNotesSummary();
   });
 
   const themeBtn = document.getElementById("themeToggle");
@@ -185,76 +165,79 @@ function initApp() {
     const notesTab = document.getElementById("tab-notes");
     if (!notesTab) return;
     const summaryEl = notesTab.querySelector(".mode-sub");
+    const barEl = document.getElementById("mergeProgressBar");
+    const conflictCard = document.getElementById("notes-conflict");
+    const dynamicBox = document.getElementById("liveMergedBox");
+
     const { merged, totalChunks, duplicatesRemoved, dedupeRatio } = mergeExtractedPages(pdfs);
     const conflicts = detectConflicts(merged);
 
     if (summaryEl) {
       summaryEl.textContent = totalChunks
         ? `${pdfs.length} files • ${merged.length} unique chunks • ${dedupeRatio}% duplicates removed (${duplicatesRemoved}) • ${conflicts.length} conflicts`
-        : "2 PDFs • 38% Duplicates Removed (upload files to compute live merge)";
+        : "अभी कोई PDF डेटा मर्ज नहीं है।";
+    }
+    if (barEl) {
+      barEl.style.width = totalChunks ? `${Math.max(5, 100 - dedupeRatio)}%` : "0%";
     }
 
-    let dynamicBox = document.getElementById("liveMergedBox");
-    if (!dynamicBox) {
-      dynamicBox = document.createElement("div");
-      dynamicBox.id = "liveMergedBox";
-      const segRow = notesTab.querySelector(".seg-row");
-      segRow?.insertAdjacentElement("beforebegin", dynamicBox);
+    if (conflictCard) {
+      const showConflict = (activeNotesFilter === "all" || activeNotesFilter === "conflict") && conflicts.length > 0;
+      conflictCard.classList.toggle("hidden", !showConflict);
+      if (showConflict) {
+        conflictCard.innerHTML = conflicts
+          .map(
+            (c) => `
+            <strong>⚠ ${escapeHtml(c.topic)}</strong>
+            <div class="conflict-grid">
+              <div class="conflict-box"><strong>${escapeHtml(c.left.value)}</strong><br /><small>${escapeHtml(c.left.source)}</small></div>
+              <div class="conflict-box alt"><strong>${escapeHtml(c.right.value)}</strong><br /><small>${escapeHtml(c.right.source)}</small></div>
+            </div>`
+          )
+          .join("");
+      } else {
+        conflictCard.innerHTML = "";
+      }
     }
 
-    if (!merged.length) {
+    if (!dynamicBox) return;
+    if (activeNotesFilter === "conflict") {
       dynamicBox.innerHTML = "";
-    } else {
-      const filtered = merged.filter((m) => (activeNotesFilter === "b" ? m.sourceLabel === "PDF B" : true));
-      dynamicBox.innerHTML = filtered
-        .slice(0, 8)
-        .map(
-          (m) => `
-          <div class="mode-card" style="cursor:default">
-            <div>
-              <p class="mode-title">${escapeHtml(m.text.slice(0, 180))}${m.text.length > 180 ? "…" : ""}</p>
-              <span class="badge-teal">Source: ${escapeHtml(m.sourceLabel)} (${escapeHtml(m.fileName)}) p.${escapeHtml(m.page)}</span>
-            </div>
-          </div>`
-        )
-        .join("");
+      return;
+    }
+    if (!merged.length) {
+      dynamicBox.innerHTML = `<div class="mode-card" style="cursor:default"><div><p class="mode-title">No merged notes yet</p><p class="mode-sub">Home टैब से PDF/Text अपलोड करें।</p></div></div>`;
+      return;
     }
 
-    const conflictCard = document.getElementById("notes-conflict");
-    const staticAll = notesTab.querySelectorAll(".notes-all");
-    const staticB = notesTab.querySelectorAll(".notes-b");
-
-    const showConflict = activeNotesFilter === "all" || activeNotesFilter === "conflict";
-    if (conflictCard) conflictCard.classList.toggle("hidden", !showConflict);
-
-    staticAll.forEach((el) => el.classList.toggle("hidden", activeNotesFilter === "conflict"));
-    staticB.forEach((el) => el.classList.toggle("hidden", activeNotesFilter === "conflict"));
-    if (activeNotesFilter === "b") {
-      staticAll.forEach((el) => {
-        if (!el.classList.contains("notes-b")) el.classList.add("hidden");
-      });
-    }
+    const filtered = merged.filter((m) => (activeNotesFilter === "b" ? m.sourceLabel === "PDF B" : true));
+    dynamicBox.innerHTML = filtered
+      .slice(0, 12)
+      .map(
+        (m) => `
+        <div class="mode-card" style="cursor:default">
+          <div>
+            <p class="mode-title">${escapeHtml(m.text.slice(0, 180))}${m.text.length > 180 ? "…" : ""}</p>
+            <span class="badge-teal">Source: ${escapeHtml(m.sourceLabel)} (${escapeHtml(m.fileName)}) p.${escapeHtml(m.page)}</span>
+          </div>
+        </div>`
+      )
+      .join("");
   }
 
   function renderCustomTests() {
-    const testsTab = document.getElementById("tab-tests");
-    if (!testsTab) return;
-    let list = document.getElementById("generatedTestsList");
-    if (!list) {
-      list = document.createElement("div");
-      list.id = "generatedTestsList";
-      testsTab.querySelector(".mode-sub")?.insertAdjacentElement("afterend", list);
-    }
+    const list = document.getElementById("generatedTestsList");
+    if (!list) return;
 
     const history = cache.getAttemptsHistory();
     const historyHtml = history.length
       ? `<div class="mode-card" style="cursor:default;margin-top:12px"><div>
           <p class="mode-title">Recent Attempts (${history.length})</p>
           ${history
-            .slice(0, 5)
+            .slice(0, 10)
             .map(
               (h) =>
-                `<small class="mode-sub" style="display:block">${escapeHtml(h.title)} • Score ${h.score} • Acc ${h.accuracy}% • 90s+ ${h.slowFlagCount}</small>`
+                `<small class="mode-sub" style="display:block">${escapeHtml(h.title)} • Score ${escapeHtml(h.score)} • Acc ${escapeHtml(h.accuracy)}% • 90s+ ${escapeHtml(h.slowFlagCount)}</small>`
             )
             .join("")}
         </div></div>`
@@ -280,7 +263,7 @@ function initApp() {
       btn.addEventListener("click", () => {
         const id = btn.closest(".test-card")?.dataset.testId;
         const found = customTests.find((t) => t.id === id);
-        if (!found) return;
+        if (!found || !Array.isArray(found.questions) || !found.questions.length) return;
         session = buildSessionForQuestions(found.questions, found.id);
         renderPlayerQuestion();
         startPlayerTimer();
@@ -290,33 +273,52 @@ function initApp() {
   }
 
   function renderProgressSummary() {
-    const progressTab = document.getElementById("tab-progress");
-    if (!progressTab) return;
-    let box = document.getElementById("liveProgressBox");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "liveProgressBox";
-      progressTab.appendChild(box);
-    }
+    const box = document.getElementById("liveProgressBox");
+    if (!box) return;
 
     const attempts = cache.getAttemptsHistory();
     const mistakes = cache.getMistakeNotebook();
-    const latest = attempts[0];
 
-    const topicsHtml = (latest?.topicBreakdown || [])
-      .map(
-        (t) =>
-          `<small class="mode-sub" style="display:block">${escapeHtml(t.topic)}: ${t.accuracy}% (${t.correct}/${t.attempted} • ${t.timeSec}s)</small>`
-      )
-      .join("");
+    if (!attempts.length) {
+      box.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="kpi-val">0</div><div class="mode-sub">Tests</div></div>
+          <div class="kpi-card"><div class="kpi-val">0%</div><div class="mode-sub">Accuracy</div></div>
+          <div class="kpi-card"><div class="kpi-val">${mistakes.length}</div><div class="mode-sub">Mistakes</div></div>
+        </div>
+        <div class="mode-card" style="display:block;cursor:default">
+          <p class="mode-title">अभी कोई अटेम्प्ट सेव नहीं है</p>
+          <p class="mode-sub">टेस्ट सबमिट करने पर यहाँ लाइव स्कोर और टॉपिक एक्यूरेसी दिखेगी।</p>
+        </div>`;
+      return;
+    }
+
+    const avgAcc = (attempts.reduce((sum, a) => sum + Number(a.accuracy || 0), 0) / attempts.length).toFixed(1);
+    const latest = attempts[0];
+    const topWeak = (latest.topicBreakdown || []).slice(0, 3);
+
+    const topicsHtml = topWeak.length
+      ? topWeak
+          .map(
+            (t) => `
+            <div style="margin-bottom:10px">
+              <div style="display:flex;justify-content:space-between"><span>${escapeHtml(t.topic)}</span><strong>${escapeHtml(t.accuracy)}%</strong></div>
+              <div class="topic-bar"><div class="topic-fill" style="width:${Math.min(100, Math.max(0, Number(t.accuracy || 0)))}%"></div></div>
+            </div>`
+          )
+          .join("")
+      : `<small class="mode-sub">टॉपिक डेटा उपलब्ध नहीं है।</small>`;
 
     box.innerHTML = `
-      <div class="mode-card" style="cursor:default;margin-top:12px">
-        <div>
-          <p class="mode-title">Attempts: ${attempts.length} • Mistakes Logged: ${mistakes.length}</p>
-          <span class="badge-teal">Weakest Topic: ${escapeHtml(latest?.weakestTopic || "General")}</span>
-          ${topicsHtml || `<small class="mode-sub" style="display:block;margin-top:6px">टेस्ट सबमिट करने पर टॉपिक-वाइज़ एनालिटिक्स यहाँ दिखेगा।</small>`}
-        </div>
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-val">${attempts.length}</div><div class="mode-sub">Tests</div></div>
+        <div class="kpi-card"><div class="kpi-val">${avgAcc}%</div><div class="mode-sub">Accuracy</div></div>
+        <div class="kpi-card"><div class="kpi-val">${mistakes.length}</div><div class="mode-sub">Mistakes</div></div>
+      </div>
+      <div class="mode-card" style="display:block;cursor:default">
+        <p class="mode-title" style="margin-bottom:10px">Latest: ${escapeHtml(latest.title)} (Score ${escapeHtml(latest.score)})</p>
+        <span class="badge-teal" style="margin-bottom:12px">Weakest Topic: ${escapeHtml(latest.weakestTopic || "General")}</span>
+        ${topicsHtml}
       </div>`;
   }
 
@@ -399,9 +401,12 @@ function initApp() {
     const slowBadge = Number(session.questionSec || 0) >= Number(session.slowThresholdSec || 90) ? " • 90s+ SLOW" : "";
     const reviewBadge = session.markedForReview?.[q.id] ? " • REVIEW" : "";
 
-    player.querySelector(".topbar strong").textContent =
-      (q.number || `Q.${session.index + 1}/${session.questions.length}`) + reviewBadge + slowBadge;
-    player.querySelector(".mode-card .mode-title").textContent = q.question;
+    const topStrong = player.querySelector(".topbar strong");
+    if (topStrong) {
+      topStrong.textContent = (q.number || `Q.${session.index + 1}/${session.questions.length}`) + reviewBadge + slowBadge;
+    }
+    const qTitle = player.querySelector(".mode-card .mode-title");
+    if (qTitle) qTitle.textContent = q.question;
 
     const picked = session.answers[q.id];
     player.querySelectorAll(".opt-card").forEach((card, i) => {
@@ -413,7 +418,9 @@ function initApp() {
 
     const snippetBox = document.getElementById("snippetBox");
     if (snippetBox) {
-      const expText = q.explanation ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${escapeHtml(q.explanation)}</p>` : "";
+      const expText = q.explanation
+        ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${escapeHtml(q.explanation)}</p>`
+        : "";
       snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage || "")}</span><p class="mode-sub" style="margin-top:8px">${escapeHtml(q.snippet || "")}</p>${expText}`;
     }
 
@@ -437,11 +444,13 @@ function initApp() {
       session = tickSession(session, 1);
       const player = document.getElementById("playerView");
       if (!player || player.classList.contains("hidden")) return;
-      player.querySelector(".topbar .pill-btn").textContent = `⏱ ${formatHms(session.elapsedSec)}`;
+      const timerPill = player.querySelector(".topbar .pill-btn");
+      if (timerPill) timerPill.textContent = `⏱ ${formatHms(session.elapsedSec)}`;
       const mm = String(Math.floor(session.questionSec / 60)).padStart(2, "0");
       const ss = String(session.questionSec % 60).padStart(2, "0");
       const flagSuffix = session.questionSec >= (session.slowThresholdSec || 90) ? " (90s+)" : "";
-      player.querySelector(".topbar small").textContent = `This question: ${mm}:${ss}${flagSuffix}`;
+      const qSmall = player.querySelector(".topbar small");
+      if (qSmall) qSmall.textContent = `This question: ${mm}:${ss}${flagSuffix}`;
     }, 1000);
   }
 
@@ -454,7 +463,7 @@ function initApp() {
 
     const hasText = pdfs.some((p) => Array.isArray(p.extractedPages) && p.extractedPages.length > 0);
     if (!hasText) {
-      window.alert("कृपया पहले PDF/Text फ़ाइल अपलोड करें (पेज रीलोड के बाद PDF दोबारा चुननी होती है)।");
+      window.alert("कृपया पहले PDF/Text फ़ाइल अपलोड करें।");
       return;
     }
 
@@ -529,16 +538,6 @@ function initApp() {
     });
   });
 
-  document.querySelectorAll(".open-player").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const pool = customTests[0]?.questions?.length ? customTests[0].questions : SAMPLE_QUESTIONS;
-      session = buildSessionForQuestions(pool, customTests[0]?.id || null);
-      renderPlayerQuestion();
-      startPlayerTimer();
-      router.openPlayer();
-    });
-  });
-
   document.querySelectorAll(".opt-card").forEach((opt, idx) => {
     opt.addEventListener("click", () => {
       if (!session) return;
@@ -582,6 +581,29 @@ function initApp() {
   });
   genTestBtn?.addEventListener("click", startTestFlow);
   document.getElementById("createMockBtn")?.addEventListener("click", startTestFlow);
+
+  document.getElementById("exportBackupBtn")?.addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(cache.exportAppBackup(), null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pariksha-backup-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("resetDataBtn")?.addEventListener("click", () => {
+    if (!window.confirm("क्या आप local attempts, mistakes और custom tests हटाना चाहते हैं?")) return;
+    localStorage.removeItem("pariksha_attempts_v1");
+    localStorage.removeItem("pariksha_mistakes_v1");
+    localStorage.removeItem("pariksha_app_state_v1");
+    customTests = [];
+    pdfs = createInitialPdfState();
+    renderPdfList();
+    renderNotesSummary();
+    renderCustomTests();
+    renderProgressSummary();
+  });
 
   document.getElementById("exitPlayerBtn")?.addEventListener("click", () => {
     stopPlayerTimer();
