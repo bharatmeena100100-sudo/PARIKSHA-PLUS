@@ -1,5 +1,9 @@
-export const GEMINI_MODEL = "gemini-2.5-flash";
-const FALLBACK_MODELS = [GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"];
+export const GEMINI_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite"
+];
 
 export function validateMcqPayload(items) {
   if (!Array.isArray(items)) return [];
