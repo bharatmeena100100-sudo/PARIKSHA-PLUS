@@ -31,9 +31,9 @@ import {
 const I18N = {
   en: {
     modeStrict: "Strict PDF MCQs",
-    modeStrictSub: "Every question comes from your pages.",
+    modeStrictSub: "1 min/question paced MCQ practice from your pages.",
     modePyq: "Exam-Vibe / PYQ-Style",
-    modePyqSub: "Matched to past-paper patterns.",
+    modePyqSub: "Timed by exam blueprint & mock length.",
     sourceBadge: "Source page on every question",
     yourPdfs: "Your PDFs",
     addPdf: "+ Add PDF",
@@ -47,9 +47,9 @@ const I18N = {
   },
   hi: {
     modeStrict: "केवल PDF से MCQ",
-    modeStrictSub: "हर प्रश्न आपके पेजों से।",
+    modeStrictSub: "हर प्रश्न के लिए ~1 मिनट के हिसाब से प्रैक्टिस।",
     modePyq: "परीक्षा पैटर्न / PYQ शैली",
-    modePyqSub: "पिछले पेपरों के पैटर्न पर।",
+    modePyqSub: "एग्ज़ाम ब्लूप्रिंट और मॉक लंबाई के हिसाब से समय।",
     sourceBadge: "हर प्रश्न पर स्रोत पेज",
     yourPdfs: "आपकी PDF",
     addPdf: "+ PDF जोड़ें",
@@ -76,6 +76,19 @@ function sanitizePdfs(pdfs) {
     ...rest,
     extractedCount: Array.isArray(extractedPages) ? extractedPages.length : 0
   }));
+}
+
+function computeDurationSec({ exam, mode, packSize, questionCount }) {
+  const count = Math.max(1, Number(questionCount || 1));
+  if (mode === "strict") {
+    return count * 60;
+  }
+  const profile = getExamProfile(exam);
+  if (packSize === "mock") {
+    return Number(profile.durationSec || 7200);
+  }
+  const perQ = Math.max(60, Math.round((Number(profile.durationSec || 7200) / 120)));
+  return Math.min(3600, count * perQ);
 }
 
 function initApp() {
@@ -148,15 +161,24 @@ function initApp() {
     }
   }
 
-  function buildSessionForQuestions(questions, testId = null) {
+  function buildSessionForQuestions(questions, testId = null, testPackSize = packSize) {
     const profile = getExamProfile(exam);
+    const durationSec = computeDurationSec({
+      exam,
+      mode,
+      packSize: testPackSize,
+      questionCount: questions.length
+    });
     const created = createTestSession(questions, profile.marking, {
       exam,
       mode: mode === "strict" ? "exam" : "practice",
-      durationSec: profile.durationSec,
+      durationSec,
       slowThresholdSec: profile.slowThresholdSec
     });
     created.activeTestId = testId;
+    created.durationSec = durationSec;
+    created.remainingSec = durationSec;
+    created.visited = { [questions[0]?.id]: true };
     return created;
   }
 
@@ -309,7 +331,8 @@ function initApp() {
         const id = btn.closest(".test-card")?.dataset.testId;
         const found = customTests.find((t) => t.id === id);
         if (!found || !Array.isArray(found.questions) || !found.questions.length) return;
-        session = buildSessionForQuestions(found.questions, found.id);
+        const testPack = found.questions.length >= 80 ? "mock" : "chapter";
+        session = buildSessionForQuestions(found.questions, found.id, testPack);
         renderPlayerQuestion();
         startPlayerTimer();
         router.openPlayer();
@@ -396,6 +419,9 @@ function initApp() {
       btn.addEventListener("click", () => {
         const targetIdx = Number(btn.dataset.qIdx);
         session = goToQuestion(session, targetIdx);
+        if (session?.questions?.[session.index]) {
+          session.visited = { ...(session.visited || {}), [session.questions[session.index].id]: true };
+        }
         renderPlayerQuestion();
       });
     });
@@ -478,7 +504,8 @@ function initApp() {
     const q = session.questions[session.index] || session.questions[0];
 
     const slowBadge = Number(session.questionSec || 0) >= Number(session.slowThresholdSec || 90) ? " • 90s+ SLOW" : "";
-    const reviewBadge = session.markedForReview?.[q.id] ? " • REVIEW" : "";
+    const isMarked = Boolean(session.markedForReview?.[q.id]);
+    const reviewBadge = isMarked ? " • REVIEW" : "";
 
     const topStrong = player.querySelector(".topbar strong");
     if (topStrong) {
@@ -494,6 +521,18 @@ function initApp() {
       card.classList.toggle("selected", picked === opt.key);
       card.innerHTML = `<span class="opt-letter">${escapeHtml(opt.key)}</span> ${escapeHtml(opt.text)}`;
     });
+
+    const markBtn = document.getElementById("markReviewBtn");
+    if (markBtn) {
+      markBtn.classList.toggle("is-active", isMarked);
+      markBtn.textContent = isMarked ? "Marked ✓" : "Mark Review";
+    }
+
+    const countdownPill = document.getElementById("countdownPill");
+    if (countdownPill) {
+      const rem = Math.max(0, Number(session.remainingSec ?? session.durationSec ?? 0));
+      countdownPill.textContent = `⏳ ${formatHms(rem)}`;
+    }
 
     const snippetBox = document.getElementById("snippetBox");
     if (snippetBox) {
@@ -514,6 +553,37 @@ function initApp() {
     renderPalette();
   }
 
+  async function finalizeAndSubmitSession(reason = "manual") {
+    if (!session) return;
+    stopPlayerTimer();
+    const analytics = buildAttemptAnalytics(session);
+    const testObj = customTests.find((t) => t.id === session.activeTestId);
+    const title = testObj?.title || `${exam} Practice`;
+
+    cache.saveAttemptRecord({
+      testId: session.activeTestId || "",
+      title,
+      exam,
+      mode: session.mode,
+      submitReason: reason,
+      ...analytics
+    });
+    cache.upsertMistakesFromSession(session, analytics, { exam });
+
+    customTests = customTests.map((t) =>
+      t.id === session.activeTestId
+        ? { ...t, status: `Score ${analytics.score} (${analytics.accuracy}%)` }
+        : t
+    );
+    cache.saveState({ customTests });
+    renderCustomTests();
+    renderProgressSummary();
+    await syncCloudNow();
+    session = null;
+    router.closePlayer();
+    router.goTo("progress");
+  }
+
   function stopPlayerTimer() {
     if (timerId) {
       clearInterval(timerId);
@@ -523,18 +593,28 @@ function initApp() {
 
   function startPlayerTimer() {
     stopPlayerTimer();
-    timerId = setInterval(() => {
+    timerId = setInterval(async () => {
       if (!session) return;
       session = tickSession(session, 1);
+      const currentRem = Math.max(0, Number(session.remainingSec ?? session.durationSec ?? 0) - 1);
+      session.remainingSec = currentRem;
+
       const player = document.getElementById("playerView");
       if (!player || player.classList.contains("hidden")) return;
-      const timerPill = player.querySelector(".topbar .pill-btn");
-      if (timerPill) timerPill.textContent = `⏱ ${formatHms(session.elapsedSec)}`;
+
+      const countdownPill = document.getElementById("countdownPill");
+      if (countdownPill) countdownPill.textContent = `⏳ ${formatHms(currentRem)}`;
+
       const mm = String(Math.floor(session.questionSec / 60)).padStart(2, "0");
       const ss = String(session.questionSec % 60).padStart(2, "0");
       const flagSuffix = session.questionSec >= (session.slowThresholdSec || 90) ? " (90s+)" : "";
-      const qSmall = player.querySelector(".topbar small");
+      const qSmall = document.getElementById("questionTimerText");
       if (qSmall) qSmall.textContent = `This question: ${mm}:${ss}${flagSuffix}`;
+
+      if (currentRem <= 0) {
+        window.alert("समय समाप्त हो गया — टेस्ट अपने-आप सबमिट हो रहा है।");
+        await finalizeAndSubmitSession("timeout");
+      }
     }, 1000);
   }
 
@@ -581,7 +661,7 @@ function initApp() {
     renderCustomTests();
     await syncCloudNow();
 
-    session = buildSessionForQuestions(res.questions, newTest.id);
+    session = buildSessionForQuestions(res.questions, newTest.id, packSize);
     renderPlayerQuestion();
     startPlayerTimer();
     router.openPlayer();
@@ -657,6 +737,20 @@ function initApp() {
     renderPlayerQuestion();
   });
 
+  document.querySelectorAll(".legend-chip[data-jump-status]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (!session?.questions?.length) return;
+      const wanted = chip.dataset.jumpStatus;
+      const targetIdx = session.questions.findIndex((q) => getPaletteStatus(session, q.id) === wanted);
+      if (targetIdx >= 0) {
+        session = goToQuestion(session, targetIdx);
+        renderPlayerQuestion();
+      } else {
+        window.alert(`इस स्टेटस (${wanted}) का कोई प्रश्न अभी नहीं है।`);
+      }
+    });
+  });
+
   const snippetBtn = document.getElementById("snippetBtn");
   const snippetBox = document.getElementById("snippetBox");
   snippetBtn?.addEventListener("click", () => {
@@ -704,34 +798,13 @@ function initApp() {
   document.getElementById("saveNextBtn")?.addEventListener("click", async () => {
     if (!session) return;
     if (session.index >= session.questions.length - 1) {
-      const analytics = buildAttemptAnalytics(session);
-      const testObj = customTests.find((t) => t.id === session.activeTestId);
-      const title = testObj?.title || `${exam} Practice`;
-
-      cache.saveAttemptRecord({
-        testId: session.activeTestId || "",
-        title,
-        exam,
-        mode: session.mode,
-        ...analytics
-      });
-      cache.upsertMistakesFromSession(session, analytics, { exam });
-
-      customTests = customTests.map((t) =>
-        t.id === session.activeTestId
-          ? { ...t, status: `Score ${analytics.score} (${analytics.accuracy}%)` }
-          : t
-      );
-      cache.saveState({ customTests });
-      renderCustomTests();
-      renderProgressSummary();
-      await syncCloudNow();
-      stopPlayerTimer();
-      router.closePlayer();
-      router.goTo("tests");
+      await finalizeAndSubmitSession("manual");
       return;
     }
     session = nextQuestion(session);
+    if (session?.questions?.[session.index]) {
+      session.visited = { ...(session.visited || {}), [session.questions[session.index].id]: true };
+    }
     renderPlayerQuestion();
   });
 
