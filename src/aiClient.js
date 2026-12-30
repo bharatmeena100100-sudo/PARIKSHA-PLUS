@@ -30,15 +30,15 @@ function buildPdfContext(pdfs) {
   const parts = [];
   for (const pdf of pdfs || []) {
     if (!Array.isArray(pdf?.extractedPages) || !pdf.extractedPages.length) continue;
-    for (const p of pdf.extractedPages.slice(0, 12)) {
+    for (const p of pdf.extractedPages.slice(0, 8)) {
       const label = pdf.sourceLabel || "PDF";
       const name = pdf.name || "document.pdf";
       const pageNum = p?.page || 1;
-      const text = String(p?.text || "").slice(0, 1200);
+      const text = String(p?.text || "").slice(0, 900);
       if (text) parts.push("[" + label + " • " + name + " • p." + pageNum + "] " + text);
     }
   }
-  return parts.join("\n\n").slice(0, 24000);
+  return parts.join("\n\n").slice(0, 12000);
 }
 
 function extractJsonArray(rawText) {
@@ -66,7 +66,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
     return {
       ok: false,
       reason: "no_key",
-      message: "सही Gemini API Key डालें (AIza... वाली key, URL या AQ.Ab8... टोकन नहीं)।"
+      message: "सही Gemini API Key डालें (AIza... वाली key, URL या टोकन नहीं)।"
     };
   }
 
@@ -79,7 +79,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
     };
   }
 
-  const qCount = Math.max(5, Math.min(Number(count) || 15, 25));
+  const qCount = Math.max(5, Math.min(Number(count) || 15, 15));
   const prompt = [
     "Generate " + qCount + " MCQs strictly from the PDF CONTEXT below for " + exam + " (" + mode + " mode).",
     "Use the same language as the PDF CONTEXT.",
@@ -94,19 +94,39 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
   let lastError = "";
   let data = null;
 
-  for (const model of FALLBACK_MODELS) {
-    const base = "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)";
-    const endpoint = new URL(base + encodeURIComponent(model) + ":generateContent");
-    endpoint.searchParams.set("key", key);
+  for (const rawModel of FALLBACK_MODELS) {
+    const model = String(rawModel || "").trim();
+    if (!model) continue;
 
-    const res = await fetch(endpoint.toString(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
-      })
-    });
+    const url =
+      "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
+      encodeURIComponent(model) +
+      ":generateContent?key=" +
+      encodeURIComponent(key);
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 45000);
+
+    let res;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+        })
+      });
+    } catch (err) {
+      clearTimeout(timeoutId);
+      const isAbort = err?.name === "AbortError";
+      lastError = isAbort
+        ? "Timeout on " + model + " (45s). कम पेज या छोटा टेस्ट try करें।"
+        : "Network error on " + model + ": " + String(err?.message || err).slice(0, 120);
+      continue;
+    }
+    clearTimeout(timeoutId);
 
     if (res.ok) {
       data = await res.json();
