@@ -93,12 +93,13 @@ ${context}
   let data = null;
 
   for (const model of FALLBACK_MODELS) {
-    const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent?key=${encodeURIComponent(
-      key
-    )}`;
+    const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent`;
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": key
+      },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
@@ -111,8 +112,9 @@ ${context}
     }
 
     const errText = await res.text().catch(() => "");
-    lastError = `API Error (${res.status} on ${model}): ${errText.slice(0, 140)}`;
-    if (res.status !== 404) break;
+    const cleanErr = errText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    lastError = `API Error (${res.status} on ${model}): ${cleanErr.slice(0, 140)}`;
+    if (res.status === 401 || res.status === 403) break;
   }
 
   if (!data) {
