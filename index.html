@@ -68,6 +68,11 @@
       background: var(--indigo-soft);
       color: var(--indigo);
     }
+    .timer-warn {
+      border-color: var(--danger-border) !important;
+      background: var(--danger-soft) !important;
+      color: var(--danger-border) !important;
+    }
     .exam-wrap { position: relative; margin-bottom: 14px; }
     .exam-btn {
       background: var(--primary);
@@ -160,21 +165,16 @@
     }
     .opt-card.selected .opt-letter { background: var(--primary); color: var(--primary-ink, #fff); }
 
-    .chip-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+    .chip-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
     .q-chip {
       position: relative; border: 1.5px solid var(--border); background: var(--surface);
-      color: var(--text); border-radius: 12px; padding: 9px 0; font-weight: 700; cursor: pointer;
+      color: var(--text); border-radius: 12px; padding: 10px 0; font-weight: 700; cursor: pointer;
     }
     .q-chip.st-answered { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
     .q-chip.st-marked { border-color: var(--indigo); background: var(--indigo-soft); color: var(--indigo); }
     .q-chip.st-answered_marked { border-color: var(--primary); border-left: 5px solid var(--teal); background: var(--indigo-soft); color: var(--text); }
     .q-chip.st-not_answered { border-color: var(--amber); background: var(--amber-soft); color: var(--amber); }
     .q-chip.is-current { box-shadow: 0 0 0 2px var(--primary); }
-    .legend-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-    .legend-chip {
-      font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border);
-      background: var(--bg); color: var(--text); cursor: pointer; font-weight: 600;
-    }
 
     .sheet-backdrop {
       position: fixed; inset: 0; background: rgba(8, 13, 34, 0.55);
@@ -220,7 +220,7 @@
       <div class="mode-card active" data-mode="strict">
         <div>
           <p class="mode-title" data-i18n="modeStrict">Strict PDF MCQs</p>
-          <p class="mode-sub" data-i18n="modeStrictSub">1 min/question paced MCQ practice from your pages.</p>
+          <p class="mode-sub" data-i18n="modeStrictSub">1 min/question countdown from your pages.</p>
         </div>
         <span>◉</span>
       </div>
@@ -283,6 +283,7 @@
     </section>
   </div>
 
+  <!-- EXAM RUNNER -->
   <section id="playerView" class="app-shell hidden" style="position:fixed;inset:0;background:var(--bg);z-index:35;overflow:auto">
     <div class="topbar">
       <div>
@@ -305,29 +306,25 @@
     <div class="opt-card"><span class="opt-letter">D</span></div>
 
     <div class="seg-row">
-      <button class="pill-btn" id="markReviewBtn" style="border-radius:14px;padding:12px" type="button">Mark Review</button>
-      <button class="pill-btn" id="clearRespBtn" style="border-radius:14px;padding:12px" type="button">Clear Choice</button>
+      <button class="btn-outline" id="markReviewBtn" style="padding:12px;font-size:15px" type="button">Mark for Review</button>
+      <button class="btn-outline" id="clearRespBtn" style="padding:12px;font-size:15px" type="button">Clear</button>
     </div>
 
-    <button class="btn-outline" id="snippetBtn" type="button">View Source Snippet ▾</button>
+    <button class="pill-btn" id="snippetBtn" style="width:100%;border-radius:14px;padding:12px" type="button">Source Snippet</button>
     <div id="snippetBox" class="mode-card hidden" style="margin-top:10px;cursor:default"></div>
 
-    <div class="mode-card" style="display:block;cursor:default;margin-top:12px">
-      <p class="mode-title" style="font-size:15px;margin-bottom:8px">Question Map (Tap legend to jump)</p>
-      <div class="legend-row">
-        <button type="button" class="legend-chip" data-jump-status="answered">Solved</button>
-        <button type="button" class="legend-chip" data-jump-status="marked">Review</button>
-        <button type="button" class="legend-chip" data-jump-status="answered_marked">Solved+Review</button>
-        <button type="button" class="legend-chip" data-jump-status="not_answered">Skipped</button>
-      </div>
+    <button class="pill-btn" id="toggleMapBtn" style="width:100%;margin-top:10px;border-radius:14px;padding:12px" type="button">
+      Question Map
+    </button>
+    <div id="questionMapCard" class="mode-card hidden" style="display:block;cursor:default;margin-top:8px">
       <div id="questionPalette" class="chip-grid"></div>
     </div>
 
     <div class="seg-row" style="margin-top:12px">
-      <button class="pill-btn" id="prevQuestionBtn" style="border-radius:14px;padding:13px" type="button">← Prev</button>
+      <button class="btn-outline" id="prevQuestionBtn" style="padding:13px;font-size:15px" type="button">Previous</button>
       <button class="btn-primary" id="saveNextBtn" style="margin:0" type="button">Save & Next</button>
     </div>
-    <button class="pill-btn" id="exitPlayerBtn" type="button">Exit Runner</button>
+    <button class="pill-btn" id="exitPlayerBtn" style="width:100%;border-radius:14px;padding:12px;margin-top:6px" type="button">Exit Test</button>
   </section>
 
   <div class="sheet-backdrop" id="byokSheet">
