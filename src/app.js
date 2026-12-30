@@ -451,6 +451,38 @@ async function initApp() {
     });
   }
 
+  function renderProgressSummary() {
+    const box = document.getElementById("liveProgressBox");
+    const sub = document.querySelector("#tab-progress .mode-sub");
+    if (!box) return;
+    const completed = customTests.filter((t) => typeof t.status === "string" && t.status.startsWith("Score "));
+    if (sub) {
+      sub.textContent = completed.length ? `${completed.length} completed tests` : "No attempts recorded yet";
+    }
+    if (!completed.length) {
+      box.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="kpi-val">0</div><div class="mode-sub">Tests</div></div>
+          <div class="kpi-card"><div class="kpi-val">0%</div><div class="mode-sub">Accuracy</div></div>
+          <div class="kpi-card"><div class="kpi-val">0</div><div class="mode-sub">Questions</div></div>
+        </div>
+        <div class="mode-card" style="display:block;cursor:default">
+          <p class="mode-title">अभी कोई अटेम्प्ट नहीं है</p>
+          <p class="mode-sub">टेस्ट पूरा करने पर यहाँ स्कोर दिखेगा।</p>
+        </div>`;
+      return;
+    }
+    const totalQ = completed.reduce((sum, t) => sum + (Array.isArray(t.questions) ? t.questions.length : 0), 0);
+    const scores = completed.map((t) => Number(String(t.status).replace("Score ", "")) || 0);
+    const avg = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1);
+    box.innerHTML = `
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-val">${completed.length}</div><div class="mode-sub">Tests</div></div>
+        <div class="kpi-card"><div class="kpi-val">${avg}</div><div class="mode-sub">Avg Score</div></div>
+        <div class="kpi-card"><div class="kpi-val">${totalQ}</div><div class="mode-sub">Questions</div></div>
+      </div>`;
+  }
+
   function renderPdfList() {
     if (!pdfBox) return;
     const label = I18N[lang]?.yourPdfs || "Your PDFs";
