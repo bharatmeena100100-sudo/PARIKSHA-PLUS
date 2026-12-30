@@ -1,122 +1,22 @@
-const STORAGE_KEYS = {
-  attempts: "pariksha_attempts_v1",
-  mistakes: "pariksha_mistakes_v1",
-  tests: "pariksha_tests_v1"
+export const cache = {
+  get(key, fallback = null) {
+    return safeReadJson(key, fallback);
+  },
+  set(key, value) {
+    return safeWriteJson(key, value);
+  },
+  remove(key) {
+    try {
+      localStorage.removeItem(key);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  getAttemptsHistory,
+  saveAttemptRecord,
+  getMistakeNotebook,
+  upsertMistakesFromSession,
+  clearMistakeEntry,
+  exportAppBackup
 };
-
-function safeReadJson(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return parsed ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function safeWriteJson(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function getAttemptsHistory() {
-  const list = safeReadJson(STORAGE_KEYS.attempts, []);
-  return Array.isArray(list) ? list : [];
-}
-
-export function saveAttemptRecord(record) {
-  if (!record || typeof record !== "object") return getAttemptsHistory();
-  const current = getAttemptsHistory();
-  const entry = {
-    id: record.id || "att_" + Date.now(),
-    testId: record.testId || "",
-    title: record.title || "Mock Test",
-    exam: record.exam || "RRB JE CBT-2",
-    mode: record.mode || "exam",
-    score: Number(record.score ?? 0),
-    accuracy: Number(record.accuracy ?? 0),
-    correct: Number(record.correct ?? 0),
-    wrong: Number(record.wrong ?? 0),
-    unattempted: Number(record.unattempted ?? 0),
-    penaltyApplied: Number(record.penaltyApplied ?? 0),
-    slowFlagCount: Number(record.slowFlagCount ?? 0),
-    weakestTopic: record.weakestTopic || "General",
-    topicBreakdown: Array.isArray(record.topicBreakdown) ? record.topicBreakdown : [],
-    submittedAt: record.submittedAt || new Date().toISOString()
-  };
-
-  const next = [entry, ...current].slice(0, 100);
-  safeWriteJson(STORAGE_KEYS.attempts, next);
-  return next;
-}
-
-export function getMistakeNotebook() {
-  const list = safeReadJson(STORAGE_KEYS.mistakes, []);
-  return Array.isArray(list) ? list : [];
-}
-
-export function upsertMistakesFromSession(session, analytics, testMeta = {}) {
-  const existing = getMistakeNotebook();
-  const byId = new Map(existing.map((item) => [item.id, item]));
-  const mistakeSet = new Set(analytics?.mistakeIds || []);
-  const flaggedMap = new Map(
-    (analytics?.flaggedQuestions || []).map((f) => [f.id, f.timeSpentSec])
-  );
-
-  for (const q of session?.questions || []) {
-    if (!q || !q.id) continue;
-    const picked = session.answers?.[q.id] || null;
-    const isMarked = Boolean(session.markedForReview?.[q.id]);
-    const isWrong = Boolean(picked && picked !== q.answer);
-    const isSkipped = !picked;
-
-    if (!mistakeSet.has(q.id) && !isWrong && !isSkipped && !isMarked) continue;
-
-    const reasons = [];
-    if (isWrong) reasons.push("wrong");
-    if (isSkipped) reasons.push("skipped");
-    if (isMarked) reasons.push("marked");
-    if (flaggedMap.has(q.id)) reasons.push("slow_90s");
-
-    const prev = byId.get(q.id);
-    byId.set(q.id, {
-      id: q.id,
-      exam: session.exam || testMeta.exam || "RRB JE CBT-2",
-      topic: q.topic || q.section || "General",
-      difficulty: q.difficulty || "moderate",
-      question: q.question,
-      options: q.options,
-      answer: q.answer,
-      picked,
-      explanation: q.explanation || "",
-      note_ref: q.note_ref || { page_no: q.sourcePage || "", snippet: q.snippet || "" },
-      reasons,
-      timeSpentSec: Number(flaggedMap.get(q.id) ?? session.questionTimes?.[q.id] ?? 0),
-      repeatCount: Number(prev?.repeatCount || 0) + 1,
-      updatedAt: new Date().toISOString()
-    });
-  }
-
-  const next = Array.from(byId.values()).slice(0, 500);
-  safeWriteJson(STORAGE_KEYS.mistakes, next);
-  return next;
-}
-
-export function clearMistakeEntry(questionId) {
-  const next = getMistakeNotebook().filter((item) => item.id !== questionId);
-  safeWriteJson(STORAGE_KEYS.mistakes, next);
-  return next;
-}
-
-export function exportAppBackup() {
-  return {
-    exportedAt: new Date().toISOString(),
-    attempts: getAttemptsHistory(),
-    mistakes: getMistakeNotebook()
-  };
-}
