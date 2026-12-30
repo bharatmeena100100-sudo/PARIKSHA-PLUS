@@ -10,7 +10,9 @@ export function validateMcqPayload(items) {
       q.question.trim().length > 0 &&
       Array.isArray(q.options) &&
       q.options.length === 4 &&
-      q.options.every((opt) => opt && ["A", "B", "C", "D"].includes(opt.key) && typeof opt.text === "string") &&
+      q.options.every(
+        (opt) => opt && ["A", "B", "C", "D"].includes(opt.key) && typeof opt.text === "string"
+      ) &&
       ["A", "B", "C", "D"].includes(q.answer) &&
       typeof q.sourcePage === "string"
   );
@@ -95,14 +97,20 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
   let data = null;
 
   for (const rawModel of FALLBACK_MODELS) {
-    const model = String(rawModel || "").trim();
+    const model = String(rawModel || "")
+      .trim()
+      .replace(/[^a-zA-Z0-9._-]/g, "");
     if (!model) continue;
 
     const url =
       "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
-      encodeURIComponent(model) +
+      model +
       ":generateContent?key=" +
       encodeURIComponent(key);
+
+    if (!url.startsWith("[https://generativelanguage.googleapis.com/](https://generativelanguage.googleapis.com/)")) {
+      return { ok: false, reason: "bad_url", message: "गलत API URL बना है।" };
+    }
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 45000);
