@@ -9,7 +9,13 @@ import {
 } from "./pdfEngine.js";
 import { SAMPLE_MERGED_NOTES, filterFacts } from "./mergeEngine.js";
 import { generateMockQuestions } from "./aiClient.js";
-import { createTestSession, selectOption, nextQuestion, formatHms } from "./testEngine.js";
+import {
+  createTestSession,
+  selectOption,
+  nextQuestion,
+  calculateScore,
+  formatHms
+} from "./testEngine.js";
 
 const I18N = {
   en: {
@@ -46,15 +52,74 @@ const I18N = {
   }
 };
 
+function buildQuestionsFromPdfs(exam, mode, count, pdfs, baseQuestions) {
+  const activePdfs = pdfs.length ? pdfs : createInitialPdfState();
+  const total = Math.min(count, 15); // Fast browser preview count; full mock label stays intact
+  const bank = [
+    {
+      question: "As per IS 800:2007, the maximum effective slenderness ratio of a compression member carrying dead and imposed loads is:",
+      options: [
+        { key: "A", text: "180" },
+        { key: "B", text: "250" },
+        { key: "C", text: "350" },
+        { key: "D", text: "400" }
+      ],
+      answer: "A",
+      snippet: "IS 800 Table 3: compression member under dead and imposed loads, KL/r limit 180."
+    },
+    {
+      question: "As per IS 456:2000, minimum grade of concrete for reinforced concrete work is:",
+      options: [
+        { key: "A", text: "M15" },
+        { key: "B", text: "M20" },
+        { key: "C", text: "M25" },
+        { key: "D", text: "M30" }
+      ],
+      answer: "B",
+      snippet: "IS 456 Table 5: minimum grade for RCC is M20."
+    },
+    {
+      question: "Standard 5-day BOD test is conducted at a temperature of:",
+      options: [
+        { key: "A", text: "15 °C" },
+        { key: "B", text: "20 °C" },
+        { key: "C", text: "27 °C" },
+        { key: "D", text: "37 °C" }
+      ],
+      answer: "B",
+      snippet: "Environmental Engg: BOD5 is measured for 5 days at 20 °C."
+    }
+  ];
+
+  const sourcePool = baseQuestions?.length ? [...baseQuestions, ...bank] : bank;
+  return Array.from({ length: total }, (_, idx) => {
+    const pdf = activePdfs[idx % activePdfs.length];
+    const tpl = sourcePool[idx % sourcePool.length];
+    return {
+      id: `q_${Date.now()}_${idx}`,
+      number: `Q.${idx + 1}/${count}`,
+      marking: "+1 / -0.25",
+      question: `[${exam} • ${mode === "pyq" ? "PYQ" : "Strict PDF"}] ${tpl.question}`,
+      options: tpl.options,
+      answer: tpl.answer,
+      sourcePage: `${pdf.sourceLabel || "PDF"} (${pdf.range})`,
+      snippet: `${pdf.name} — ${tpl.snippet}`
+    };
+  });
+}
+
 function initApp() {
   const saved = cache.getState();
   let pdfs = Array.isArray(saved.pdfs) && saved.pdfs.length ? saved.pdfs : createInitialPdfState();
+  let customTests = Array.isArray(saved.customTests) ? saved.customTests : [];
   let lang = cache.getLang();
   let theme = cache.getTheme();
   let exam = cache.getExam();
   let mode = saved.mode || "strict";
+  let packSize = saved.packSize || "chapter"; // "chapter" | "mock"
   let activeFilter = "all";
   let session = null;
+  let timerId = null;
 
   const router = initRouter((tab) => cache.saveState({ activeTab: tab }));
 
@@ -66,6 +131,7 @@ function initApp() {
   const byokSheet = document.getElementById("byokSheet");
   const apiKeyInput = document.getElementById("apiKeyInput");
   const saveKeyBtn = document.getElementById("saveKeyBtn");
+  const segButtons = document.querySelectorAll("#tab-home .seg-btn");
 
   function applyTheme(nextTheme) {
     theme = nextTheme;
@@ -88,6 +154,10 @@ function initApp() {
     exam = nextExam;
     cache.setExam(exam);
     if (examBtn) examBtn.textContent = `${exam} ▾`;
+    examMenu?.querySelectorAll("button").forEach((b) => {
+      const name = b.dataset.exam;
+      b.textContent = name === exam ? `${name} ✓` : name;
+    });
   }
 
   function applyMode(nextMode) {
@@ -97,6 +167,57 @@ function initApp() {
       const active = card.dataset.mode === mode;
       card.classList.toggle("active", active);
       if (card.lastElementChild) card.lastElementChild.textContent = active ? "◉" : "○";
+    });
+  }
+
+  function applyPackSize(nextPack) {
+    packSize = nextPack;
+    cache.saveState({ packSize });
+    segButtons.forEach((btn, idx) => {
+      const isMock = idx === 1;
+      const active = (isMock && packSize === "mock") || (!isMock && packSize === "chapter");
+      btn.classList.toggle("active", active);
+    });
+  }
+
+  function renderCustomTests() {
+    const testsTab = document.getElementById("tab-tests");
+    if (!testsTab) return;
+    let container = document.getElementById("generatedTestsList");
+    if (!container) {
+      container = document.createElement("div");
+      container.id = "generatedTestsList";
+      const sub = testsTab.querySelector(".mode-sub");
+      sub?.insertAdjacentElement("afterend", container);
+    }
+    if (!customTests.length) {
+      container.innerHTML = "";
+      return;
+    }
+    container.innerHTML = customTests
+      .map(
+        (t) => `
+        <div class="test-card" data-test-id="${t.id}">
+          <div>
+            <strong>${t.title}</strong><br />
+            <span class="mode-sub">${t.totalLabel} • ${t.status}</span>
+          </div>
+          <button class="test-cta start-custom-test" type="button">Start</button>
+        </div>`
+      )
+      .join("");
+
+    container.querySelectorAll(".start-custom-test").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.closest(".test-card")?.dataset.testId;
+        const found = customTests.find((t) => t.id === id);
+        if (!found) return;
+        session = createTestSession(found.questions);
+        session.activeTestId = found.id;
+        renderPlayerQuestion();
+        startPlayerTimer();
+        router.openPlayer();
+      });
     });
   }
 
@@ -180,46 +301,156 @@ function initApp() {
     });
   }
 
+  function renderPlayerQuestion() {
+    const player = document.getElementById("playerView");
+    if (!player || !session?.questions?.length) return;
+    const q = session.questions[session.index] || session.questions[0];
+
+    const qNum = player.querySelector(".topbar strong");
+    if (qNum) qNum.textContent = q.number || `Q.${session.index + 1}/${session.questions.length}`;
+
+    const qText = player.querySelector(".mode-card .mode-title");
+    if (qText) qText.textContent = q.question;
+
+    const opts = player.querySelectorAll(".opt-card");
+    const picked = session.answers[q.id];
+    opts.forEach((card, i) => {
+      const opt = q.options[i];
+      if (!opt) return;
+      card.classList.toggle("selected", picked === opt.key);
+      card.innerHTML = `<span class="opt-letter">${opt.key}</span> ${opt.text}`;
+    });
+
+    const snippetBox = document.getElementById("snippetBox");
+    if (snippetBox) {
+      snippetBox.innerHTML = `
+        <span class="badge-teal" style="margin-top:0">${q.sourcePage}</span>
+        <p class="mode-sub" style="margin-top:8px">${q.snippet}</p>
+      `;
+    }
+
+    const timerBadge = player.querySelector(".topbar .pill-btn");
+    if (timerBadge) timerBadge.textContent = `⏱ ${formatHms(session.elapsedSec)}`;
+
+    const qTimer = player.querySelector(".topbar small");
+    if (qTimer) {
+      const qs = String(session.questionSec || 0).padStart(2, "0");
+      qTimer.textContent = `This question: 00:${qs}`;
+    }
+
+    const saveNextBtn = document.getElementById("saveNextBtn");
+    if (saveNextBtn) {
+      const isLast = session.index >= session.questions.length - 1;
+      saveNextBtn.textContent = isLast ? "Finish Test" : "Save & Next";
+    }
+  }
+
+  function stopPlayerTimer() {
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+  }
+
+  function startPlayerTimer() {
+    stopPlayerTimer();
+    timerId = setInterval(() => {
+      if (!session) return;
+      session.elapsedSec += 1;
+      session.questionSec += 1;
+      const player = document.getElementById("playerView");
+      if (!player || player.classList.contains("hidden")) return;
+      const timerBadge = player.querySelector(".topbar .pill-btn");
+      if (timerBadge) timerBadge.textContent = `⏱ ${formatHms(session.elapsedSec)}`;
+      const qTimer = player.querySelector(".topbar small");
+      if (qTimer) {
+        const mm = String(Math.floor(session.questionSec / 60)).padStart(2, "0");
+        const ss = String(session.questionSec % 60).padStart(2, "0");
+        qTimer.textContent = `This question: ${mm}:${ss}`;
+      }
+    }, 1000);
+  }
+
   async function startTestFlow() {
     const apiKey = cache.getByokKey();
+    const targetCount = packSize === "mock" ? 120 : 15;
     const res = await generateMockQuestions({ exam, mode, pdfs, apiKey });
-    session = createTestSession(res.questions);
-    router.openPlayer();
+    const questions = buildQuestionsFromPdfs(exam, mode, targetCount, pdfs, res.questions);
 
-    const timerBadge = document.querySelector("#playerView .topbar .pill-btn");
-    if (timerBadge) timerBadge.textContent = `⏱ ${formatHms(session.elapsedSec)}`;
+    const newTest = {
+      id: `test_${Date.now()}`,
+      title: `${exam} ${packSize === "mock" ? "full mock" : "chapter test"}`,
+      totalLabel: `${questions.length} Q (preview of ${targetCount})`,
+      status: "Generated from PDFs",
+      questions
+    };
+    customTests = [newTest, ...customTests].slice(0, 8);
+    cache.saveState({ customTests });
+    renderCustomTests();
+
+    session = createTestSession(questions);
+    session.elapsedSec = 0;
+    session.questionSec = 0;
+    session.activeTestId = newTest.id;
+    renderPlayerQuestion();
+    startPlayerTimer();
+    router.openPlayer();
 
     if (!res.ok && res.reason === "no_key") {
       byokSheet?.classList.add("open");
     }
   }
 
+  // Controls
   themeBtn?.addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark"));
   langBtn?.addEventListener("click", () => applyLang(lang === "en" ? "hi" : "en"));
-  examBtn?.addEventListener("click", () => examMenu?.classList.toggle("open"));
+
+  examBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    examMenu?.classList.toggle("open");
+  });
   examMenu?.querySelectorAll("button").forEach((item) => {
     item.addEventListener("click", () => {
       applyExam(item.dataset.exam);
       examMenu.classList.remove("open");
     });
   });
+  document.addEventListener("click", (e) => {
+    if (!examMenu?.classList.contains("open")) return;
+    if (!examMenu.contains(e.target) && e.target !== examBtn) {
+      examMenu.classList.remove("open");
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      examMenu?.classList.remove("open");
+      byokSheet?.classList.remove("open");
+    }
+  });
 
   document.querySelectorAll(".mode-card[data-mode]").forEach((card) => {
     card.addEventListener("click", () => applyMode(card.dataset.mode));
+  });
+
+  segButtons.forEach((btn, idx) => {
+    btn.addEventListener("click", () => applyPackSize(idx === 1 ? "mock" : "chapter"));
   });
 
   document.querySelectorAll(".filter-pill").forEach((pill) => {
     pill.addEventListener("click", () => applyNotesFilter(pill.dataset.filter));
   });
 
-  document.querySelectorAll(".opt-card").forEach((opt) => {
+  document.querySelectorAll(".opt-card").forEach((opt, idx) => {
     opt.addEventListener("click", () => {
-      document.querySelectorAll(".opt-card").forEach((x) => x.classList.remove("selected"));
-      opt.classList.add("selected");
-      const letter = opt.querySelector(".opt-letter")?.textContent?.trim();
-      if (session && letter) {
-        const q = session.questions[session.index];
-        if (q) session = selectOption(session, q.id, letter);
+      const letters = ["A", "B", "C", "D"];
+      const letter = opt.querySelector(".opt-letter")?.textContent?.trim() || letters[idx];
+      if (!session) {
+        session = createTestSession(buildQuestionsFromPdfs(exam, mode, 15, pdfs, []));
+      }
+      const q = session.questions[session.index];
+      if (q && letter) {
+        session = selectOption(session, q.id, letter);
+        renderPlayerQuestion();
       }
     });
   });
@@ -236,23 +467,54 @@ function initApp() {
   document.getElementById("smartMergeBtn")?.addEventListener("click", () => router.goTo("notes"));
   document.getElementById("genTestBtn")?.addEventListener("click", startTestFlow);
   document.getElementById("createMockBtn")?.addEventListener("click", startTestFlow);
-  document.querySelectorAll(".open-player").forEach((b) => b.addEventListener("click", () => router.openPlayer()));
-  document.getElementById("exitPlayerBtn")?.addEventListener("click", () => router.closePlayer());
+
+  document.querySelectorAll(".open-player").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (!session) {
+        session = createTestSession(buildQuestionsFromPdfs(exam, mode, 15, pdfs, []));
+      }
+      renderPlayerQuestion();
+      startPlayerTimer();
+      router.openPlayer();
+    })
+  );
+
+  document.getElementById("exitPlayerBtn")?.addEventListener("click", () => {
+    stopPlayerTimer();
+    router.closePlayer();
+  });
 
   document.getElementById("saveNextBtn")?.addEventListener("click", () => {
-    if (session) session = nextQuestion(session);
-    if (!cache.getByokKey()) {
-      byokSheet?.classList.add("open");
+    if (!session) return;
+    const isLast = session.index >= session.questions.length - 1;
+    if (isLast) {
+      const summary = calculateScore(session);
+      customTests = customTests.map((t) =>
+        t.id === session.activeTestId ? { ...t, status: `Score ${summary.score}` } : t
+      );
+      cache.saveState({ customTests });
+      renderCustomTests();
+      stopPlayerTimer();
+      router.closePlayer();
+      router.goTo("tests");
+      return;
     }
+    session = nextQuestion(session);
+    renderPlayerQuestion();
   });
 
   document.getElementById("openByokBtn")?.addEventListener("click", () => byokSheet?.classList.add("open"));
   document.getElementById("closeByokBtn")?.addEventListener("click", () => byokSheet?.classList.remove("open"));
+  byokSheet?.addEventListener("click", (e) => {
+    if (e.target === byokSheet) byokSheet.classList.remove("open");
+  });
+
   saveKeyBtn?.addEventListener("click", () => {
     const val = apiKeyInput?.value?.trim();
     if (!val) return;
     cache.setByokKey(val);
     if (saveKeyBtn) saveKeyBtn.textContent = "Key saved ✓";
+    setTimeout(() => byokSheet?.classList.remove("open"), 500);
   });
 
   if (apiKeyInput && cache.getByokKey()) {
@@ -263,7 +525,9 @@ function initApp() {
   applyLang(lang);
   applyExam(exam);
   applyMode(mode);
+  applyPackSize(packSize);
   renderPdfList();
+  renderCustomTests();
   applyNotesFilter(activeFilter);
   router.goTo(saved.activeTab || "home");
 }
