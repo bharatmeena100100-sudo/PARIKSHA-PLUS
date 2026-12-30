@@ -80,13 +80,9 @@ function sanitizePdfs(pdfs) {
 
 function computeDurationSec({ exam, mode, packSize, questionCount }) {
   const count = Math.max(1, Number(questionCount || 1));
-  if (mode === "strict") {
-    return count * 60;
-  }
+  if (mode === "strict") return count * 60;
   const profile = getExamProfile(exam);
-  if (packSize === "mock") {
-    return Number(profile.durationSec || 7200);
-  }
+  if (packSize === "mock") return Number(profile.durationSec || 7200);
   const perQ = Math.max(60, Math.round(Number(profile.durationSec || 7200) / 120));
   return Math.min(3600, count * perQ);
 }
@@ -109,6 +105,7 @@ function initApp() {
   let packSize = saved.packSize || "chapter";
   let activeNotesFilter = "all";
   let session = null;
+  let pendingLaunch = null;
   let timerId = null;
   let currentUser = null;
 
@@ -128,6 +125,7 @@ function initApp() {
   const apiKeyInput = document.getElementById("apiKeyInput");
   const saveKeyBtn = document.getElementById("saveKeyBtn");
   const authSheet = document.getElementById("authSheet");
+  const preExamSheet = document.getElementById("preExamSheet");
   const authStatusText = document.getElementById("authStatusText");
   const cloudSyncBadge = document.getElementById("cloudSyncBadge");
   const segButtons = document.querySelectorAll("#tab-home .seg-btn");
@@ -180,6 +178,37 @@ function initApp() {
     created.remainingSec = durationSec;
     created.visited = { [questions[0]?.id]: true };
     return created;
+  }
+
+  function openPreExamInstructions(launchPayload) {
+    pendingLaunch = launchPayload;
+    const profile = getExamProfile(exam);
+    const durationSec = computeDurationSec({
+      exam,
+      mode,
+      packSize: launchPayload.packSize,
+      questionCount: launchPayload.questions.length
+    });
+    const pos = profile.marking?.correct ?? 1;
+    const neg = profile.marking?.wrong ?? -0.25;
+
+    const titleEl = document.getElementById("preExamTitle");
+    const detailsEl = document.getElementById("preExamDetails");
+    const agreeCheck = document.getElementById("preExamAgreeCheck");
+    if (titleEl) titleEl.textContent = `${exam} — Instructions`;
+    if (detailsEl) {
+      detailsEl.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="kpi-val">${launchPayload.questions.length}</div><div class="mode-sub">Questions</div></div>
+          <div class="kpi-card"><div class="kpi-val">${Math.ceil(durationSec / 60)}m</div><div class="mode-sub">Duration</div></div>
+          <div class="kpi-card"><div class="kpi-val">+${pos}/${neg}</div><div class="mode-sub">Marking</div></div>
+        </div>
+        <p class="mode-sub">• ऊपर <strong>⋮</strong> आइकॉन से Question Palette खुलेगा (डिफ़ॉल्ट में बंद)।</p>
+        <p class="mode-sub" style="margin-top:6px">• समय समाप्त होने पर परीक्षा अपने-आप सबमिट होगी।</p>
+      `;
+    }
+    if (agreeCheck) agreeCheck.checked = false;
+    preExamSheet?.classList.add("open");
   }
 
   function applyTheme(next) {
@@ -244,27 +273,23 @@ function initApp() {
         ? `${pdfs.length} files • ${merged.length} unique chunks • ${dedupeRatio}% duplicates removed (${duplicatesRemoved}) • ${conflicts.length} conflicts`
         : "अभी कोई PDF डेटा मर्ज नहीं है।";
     }
-    if (barEl) {
-      barEl.style.width = totalChunks ? `${Math.max(5, 100 - dedupeRatio)}%` : "0%";
-    }
+    if (barEl) barEl.style.width = totalChunks ? `${Math.max(5, 100 - dedupeRatio)}%` : "0%";
 
     if (conflictCard) {
       const showConflict = (activeNotesFilter === "all" || activeNotesFilter === "conflict") && conflicts.length > 0;
       conflictCard.classList.toggle("hidden", !showConflict);
-      if (showConflict) {
-        conflictCard.innerHTML = conflicts
-          .map(
-            (c) => `
-            <strong>⚠ ${escapeHtml(c.topic)}</strong>
-            <div class="conflict-grid">
-              <div class="conflict-box"><strong>${escapeHtml(c.left.value)}</strong><br /><small>${escapeHtml(c.left.source)}</small></div>
-              <div class="conflict-box alt"><strong>${escapeHtml(c.right.value)}</strong><br /><small>${escapeHtml(c.right.source)}</small></div>
-            </div>`
-          )
-          .join("");
-      } else {
-        conflictCard.innerHTML = "";
-      }
+      conflictCard.innerHTML = showConflict
+        ? conflicts
+            .map(
+              (c) => `
+              <strong>⚠ ${escapeHtml(c.topic)}</strong>
+              <div class="conflict-grid">
+                <div class="conflict-box"><strong>${escapeHtml(c.left.value)}</strong><br /><small>${escapeHtml(c.left.source)}</small></div>
+                <div class="conflict-box alt"><strong>${escapeHtml(c.right.value)}</strong><br /><small>${escapeHtml(c.right.source)}</small></div>
+              </div>`
+            )
+            .join("")
+        : "";
     }
 
     if (!dynamicBox) return;
@@ -276,7 +301,6 @@ function initApp() {
       dynamicBox.innerHTML = `<div class="mode-card" style="cursor:default"><div><p class="mode-title">No merged notes yet</p><p class="mode-sub">Home टैब से PDF/Text अपलोड करें।</p></div></div>`;
       return;
     }
-
     const filtered = merged.filter((m) => (activeNotesFilter === "b" ? m.sourceLabel === "PDF B" : true));
     dynamicBox.innerHTML = filtered
       .slice(0, 12)
@@ -295,7 +319,6 @@ function initApp() {
   function renderCustomTests() {
     const list = document.getElementById("generatedTestsList");
     if (!list) return;
-
     const history = cache.getAttemptsHistory();
     const historyHtml = history.length
       ? `<div class="mode-card" style="cursor:default;margin-top:12px"><div>
@@ -331,12 +354,11 @@ function initApp() {
         const id = btn.closest(".test-card")?.dataset.testId;
         const found = customTests.find((t) => t.id === id);
         if (!found || !Array.isArray(found.questions) || !found.questions.length) return;
-        const testPack = found.questions.length >= 80 ? "mock" : "chapter";
-        session = buildSessionForQuestions(found.questions, found.id, testPack);
-        document.getElementById("questionMapCard")?.classList.add("hidden");
-        renderPlayerQuestion();
-        startPlayerTimer();
-        router.openPlayer();
+        openPreExamInstructions({
+          questions: found.questions,
+          testId: found.id,
+          packSize: found.questions.length >= 80 ? "mock" : "chapter"
+        });
       });
     });
   }
@@ -344,7 +366,6 @@ function initApp() {
   function renderProgressSummary() {
     const box = document.getElementById("liveProgressBox");
     if (!box) return;
-
     const attempts = cache.getAttemptsHistory();
     const mistakes = cache.getMistakeNotebook();
 
@@ -366,7 +387,6 @@ function initApp() {
     const latest = attempts[0];
     const recentBars = attempts.slice(0, 6).reverse();
     const maxScore = Math.max(1, ...recentBars.map((a) => Math.max(0, Number(a.score || 0))));
-
     const barsHtml = recentBars
       .map((a) => {
         const s = Number(a.score || 0);
@@ -407,7 +427,9 @@ function initApp() {
 
   function renderPalette() {
     const paletteEl = document.getElementById("questionPalette");
+    const titleEl = document.getElementById("paletteTitle");
     if (!paletteEl || !session?.questions?.length) return;
+    if (titleEl) titleEl.textContent = `Questions (${session.questions.length})`;
     paletteEl.innerHTML = session.questions
       .map((q, idx) => {
         const status = getPaletteStatus(session, q.id);
@@ -423,6 +445,7 @@ function initApp() {
         if (session?.questions?.[session.index]) {
           session.visited = { ...(session.visited || {}), [session.questions[session.index].id]: true };
         }
+        document.getElementById("paletteDrawer")?.classList.add("hidden");
         renderPlayerQuestion();
       });
     });
@@ -435,11 +458,7 @@ function initApp() {
     const itemsHtml = pdfs
       .map((p) => {
         const count = Array.isArray(p.extractedPages) ? p.extractedPages.length : 0;
-        const status = p.statusText
-          ? p.statusText
-          : p.file
-            ? `${count}p text ready`
-            : "Re-upload PDF to extract text";
+        const status = p.statusText ? p.statusText : p.file ? `${count}p text ready` : "Re-upload PDF to extract text";
         return `
           <div class="pdf-item" data-id="${escapeHtml(p.id)}">
             <div>
@@ -507,13 +526,12 @@ function initApp() {
       countdownPill.textContent = `⏳ ${formatHms(rem)}`;
       countdownPill.classList.toggle("timer-warn", rem > 0 && rem <= 120);
     }
-
     const qSec = Math.max(0, Number(session.questionSec || 0));
     const mm = String(Math.floor(qSec / 60)).padStart(2, "0");
     const ss = String(qSec % 60).padStart(2, "0");
     const flagSuffix = qSec >= (session.slowThresholdSec || 90) ? " (90s+)" : "";
     const qSmall = document.getElementById("questionTimerText");
-    if (qSmall) qSmall.textContent = `This question: ${mm}:${ss}${flagSuffix}`;
+    if (qSmall) qSmall.textContent = `This Q: ${mm}:${ss}${flagSuffix}`;
   }
 
   function renderPlayerQuestion() {
@@ -521,14 +539,19 @@ function initApp() {
     if (!player || !session?.questions?.length) return;
     const q = session.questions[session.index] || session.questions[0];
 
-    const slowBadge = Number(session.questionSec || 0) >= Number(session.slowThresholdSec || 90) ? " • 90s+ SLOW" : "";
-    const isMarked = Boolean(session.markedForReview?.[q.id]);
-    const reviewBadge = isMarked ? " • REVIEW" : "";
+    const profile = getExamProfile(exam);
+    const markingBadge = document.getElementById("markingBadge");
+    if (markingBadge) {
+      markingBadge.textContent = `+${profile.marking?.correct ?? 1} / ${profile.marking?.wrong ?? -0.25}`;
+    }
 
+    const slowBadge = Number(session.questionSec || 0) >= Number(session.slowThresholdSec || 90) ? " • 90s+" : "";
+    const isMarked = Boolean(session.markedForReview?.[q.id]);
     const topStrong = player.querySelector(".topbar strong");
     if (topStrong) {
-      topStrong.textContent = (q.number || `Q.${session.index + 1}/${session.questions.length}`) + reviewBadge + slowBadge;
+      topStrong.textContent = (q.number || `Q.${session.index + 1}/${session.questions.length}`) + (isMarked ? " • Rev" : "") + slowBadge;
     }
+
     const qTitle = player.querySelector(".mode-card .mode-title");
     if (qTitle) qTitle.textContent = q.question;
 
@@ -543,7 +566,7 @@ function initApp() {
     const markBtn = document.getElementById("markReviewBtn");
     if (markBtn) {
       markBtn.classList.toggle("is-active", isMarked);
-      markBtn.textContent = isMarked ? "Marked for Review ✓" : "Mark for Review";
+      markBtn.textContent = isMarked ? "Marked ✓" : "Mark for Review & Next";
     }
 
     const snippetBox = document.getElementById("snippetBox");
@@ -554,20 +577,12 @@ function initApp() {
       snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage || "")}</span><p class="mode-sub" style="margin-top:8px">${escapeHtml(q.snippet || "")}</p>${expText}`;
     }
 
-    const toggleMapBtn = document.getElementById("toggleMapBtn");
-    const questionMapCard = document.getElementById("questionMapCard");
-    if (toggleMapBtn && questionMapCard) {
-      const total = session.questions.length;
-      const isHidden = questionMapCard.classList.contains("hidden");
-      toggleMapBtn.textContent = isHidden ? `Question Map (${total})` : `Hide Question Map (${total})`;
-    }
-
     const prevBtn = document.getElementById("prevQuestionBtn");
     if (prevBtn) prevBtn.disabled = session.index <= 0;
 
     const saveNextBtn = document.getElementById("saveNextBtn");
     if (saveNextBtn) {
-      saveNextBtn.textContent = session.index >= session.questions.length - 1 ? "Submit Test" : "Save & Next";
+      saveNextBtn.textContent = session.index >= session.questions.length - 1 ? "Submit Exam" : "Save & Next";
     }
 
     updateTimerUi();
@@ -592,15 +607,14 @@ function initApp() {
     cache.upsertMistakesFromSession(session, analytics, { exam });
 
     customTests = customTests.map((t) =>
-      t.id === session.activeTestId
-        ? { ...t, status: `Score ${analytics.score} (${analytics.accuracy}%)` }
-        : t
+      t.id === session.activeTestId ? { ...t, status: `Score ${analytics.score} (${analytics.accuracy}%)` } : t
     );
     cache.saveState({ customTests });
     renderCustomTests();
     renderProgressSummary();
     await syncCloudNow();
     session = null;
+    document.getElementById("paletteDrawer")?.classList.add("hidden");
     router.closePlayer();
     router.goTo("progress");
   }
@@ -623,11 +637,10 @@ function initApp() {
 
       const player = document.getElementById("playerView");
       if (!player || player.classList.contains("hidden")) return;
-
       updateTimerUi();
 
       if (currentRem <= 0) {
-        window.alert("समय समाप्त हो गया — टेस्ट अपने-आप सबमिट हो रहा है।");
+        window.alert("समय समाप्त हो गया — परीक्षा अपने-आप सबमिट हो रही है।");
         await finalizeAndSubmitSession("timeout");
       }
     }, 1000);
@@ -639,7 +652,6 @@ function initApp() {
       byokSheet?.classList.add("open");
       return;
     }
-
     const hasText = pdfs.some((p) => Array.isArray(p.extractedPages) && p.extractedPages.length > 0);
     if (!hasText) {
       window.alert("कृपया पहले PDF/Text फ़ाइल अपलोड करें।");
@@ -650,15 +662,12 @@ function initApp() {
       genTestBtn.disabled = true;
       genTestBtn.textContent = "Generating...";
     }
-
     const targetCount = packSize === "mock" ? 120 : 15;
     const res = await generateMockQuestions({ exam, mode, count: targetCount, pdfs, apiKey });
-
     if (genTestBtn) {
       genTestBtn.disabled = false;
       genTestBtn.textContent = I18N[lang]?.genTest || "Generate Test";
     }
-
     if (!res.ok) {
       window.alert(res.message || "सवाल जनरेट नहीं हो सके।");
       return;
@@ -676,12 +685,36 @@ function initApp() {
     renderCustomTests();
     await syncCloudNow();
 
-    session = buildSessionForQuestions(res.questions, newTest.id, packSize);
-    document.getElementById("questionMapCard")?.classList.add("hidden");
+    openPreExamInstructions({ questions: res.questions, testId: newTest.id, packSize });
+  }
+
+  document.getElementById("closePreExamBtn")?.addEventListener("click", () => {
+    pendingLaunch = null;
+    preExamSheet?.classList.remove("open");
+  });
+
+  document.getElementById("beginExamBtn")?.addEventListener("click", () => {
+    const agree = document.getElementById("preExamAgreeCheck")?.checked;
+    if (!agree) {
+      window.alert("कृपया पहले निर्देशों पर टिक करें।");
+      return;
+    }
+    if (!pendingLaunch) return;
+    session = buildSessionForQuestions(pendingLaunch.questions, pendingLaunch.testId, pendingLaunch.packSize);
+    pendingLaunch = null;
+    preExamSheet?.classList.remove("open");
+    document.getElementById("paletteDrawer")?.classList.add("hidden");
     renderPlayerQuestion();
     startPlayerTimer();
     router.openPlayer();
-  }
+  });
+
+  document.getElementById("paletteToggleBtn")?.addEventListener("click", () => {
+    document.getElementById("paletteDrawer")?.classList.toggle("hidden");
+  });
+  document.getElementById("closePaletteBtn")?.addEventListener("click", () => {
+    document.getElementById("paletteDrawer")?.classList.add("hidden");
+  });
 
   themeBtn?.addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark"));
   langBtn?.addEventListener("click", () => applyLang(lang === "en" ? "hi" : "en"));
@@ -736,6 +769,10 @@ function initApp() {
     const q = session.questions[session.index];
     if (!q) return;
     session = toggleMarkForReview(session, q.id);
+    if (session.index < session.questions.length - 1) {
+      session = nextQuestion(session);
+      session.visited = { ...(session.visited || {}), [session.questions[session.index].id]: true };
+    }
     renderPlayerQuestion();
   });
 
@@ -750,13 +787,6 @@ function initApp() {
   document.getElementById("prevQuestionBtn")?.addEventListener("click", () => {
     if (!session || session.index <= 0) return;
     session = goToQuestion(session, session.index - 1);
-    renderPlayerQuestion();
-  });
-
-  document.getElementById("toggleMapBtn")?.addEventListener("click", () => {
-    const card = document.getElementById("questionMapCard");
-    if (!card) return;
-    card.classList.toggle("hidden");
     renderPlayerQuestion();
   });
 
@@ -801,6 +831,7 @@ function initApp() {
 
   document.getElementById("exitPlayerBtn")?.addEventListener("click", () => {
     stopPlayerTimer();
+    document.getElementById("paletteDrawer")?.classList.add("hidden");
     router.closePlayer();
   });
 
@@ -829,9 +860,7 @@ function initApp() {
   if (apiKeyInput && cache.getByokKey()) apiKeyInput.value = cache.getByokKey();
 
   const cfgInput = document.getElementById("firebaseConfigInput");
-  if (cfgInput && getFirebaseConfig()) {
-    cfgInput.value = JSON.stringify(getFirebaseConfig(), null, 2);
-  }
+  if (cfgInput && getFirebaseConfig()) cfgInput.value = JSON.stringify(getFirebaseConfig(), null, 2);
   document.getElementById("openAuthBtn")?.addEventListener("click", () => authSheet?.classList.add("open"));
   document.getElementById("closeAuthBtn")?.addEventListener("click", () => authSheet?.classList.remove("open"));
 
@@ -856,16 +885,9 @@ function initApp() {
       const user = await loginEmail(email, pass);
       updateAuthUi(user);
       const snap = await pullCloudSnapshot(user.uid);
-      if (snap?.customTests) {
-        customTests = snap.customTests;
-        cache.saveState({ customTests });
-      }
-      if (Array.isArray(snap?.attempts)) {
-        localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
-      }
-      if (Array.isArray(snap?.mistakes)) {
-        localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
-      }
+      if (snap?.customTests) { customTests = snap.customTests; cache.saveState({ customTests }); }
+      if (Array.isArray(snap?.attempts)) localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
+      if (Array.isArray(snap?.mistakes)) localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
       renderCustomTests();
       renderProgressSummary();
       authSheet?.classList.remove("open");
@@ -892,16 +914,9 @@ function initApp() {
       const user = await loginWithGoogle();
       updateAuthUi(user);
       const snap = await pullCloudSnapshot(user.uid);
-      if (snap?.customTests) {
-        customTests = snap.customTests;
-        cache.saveState({ customTests });
-      }
-      if (Array.isArray(snap?.attempts)) {
-        localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
-      }
-      if (Array.isArray(snap?.mistakes)) {
-        localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
-      }
+      if (snap?.customTests) { customTests = snap.customTests; cache.saveState({ customTests }); }
+      if (Array.isArray(snap?.attempts)) localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
+      if (Array.isArray(snap?.mistakes)) localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
       renderCustomTests();
       renderProgressSummary();
       authSheet?.classList.remove("open");
