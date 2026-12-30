@@ -1,4 +1,5 @@
 const STORAGE_KEYS = {
+  state: "pariksha_app_state_v1",
   attempts: "pariksha_attempts_v1",
   mistakes: "pariksha_mistakes_v1",
   tests: "pariksha_tests_v1"
@@ -24,40 +25,29 @@ function safeWriteJson(key, value) {
   }
 }
 
-export const cache = {
-  get(key, fallback = null) {
-    return safeReadJson(key, fallback);
-  },
-  set(key, value) {
-    return safeWriteJson(key, value);
-  },
-  remove(key) {
-    try {
-      localStorage.removeItem(key);
-      return true;
-    } catch {
-      return false;
-    }
-  },
-  getAttemptsHistory() {
-    return getAttemptsHistory();
-  },
-  saveAttemptRecord(record) {
-    return saveAttemptRecord(record);
-  },
-  getMistakeNotebook() {
-    return getMistakeNotebook();
-  },
-  upsertMistakesFromSession(session, analytics, testMeta = {}) {
-    return upsertMistakesFromSession(session, analytics, testMeta);
-  },
-  clearMistakeEntry(questionId) {
-    return clearMistakeEntry(questionId);
-  },
-  exportAppBackup() {
-    return exportAppBackup();
+export function getState() {
+  const s = safeReadJson(STORAGE_KEYS.state, null);
+  return s && typeof s === "object" ? s : {};
+}
+
+export function saveState(partialOrFull) {
+  const current = getState();
+  const next =
+    partialOrFull && typeof partialOrFull === "object"
+      ? { ...current, ...partialOrFull }
+      : current;
+  safeWriteJson(STORAGE_KEYS.state, next);
+  return next;
+}
+
+export function clearState() {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.state);
+    return true;
+  } catch {
+    return false;
   }
-};
+}
 
 export function getAttemptsHistory() {
   const list = safeReadJson(STORAGE_KEYS.attempts, []);
@@ -151,7 +141,34 @@ export function clearMistakeEntry(questionId) {
 export function exportAppBackup() {
   return {
     exportedAt: new Date().toISOString(),
+    state: getState(),
     attempts: getAttemptsHistory(),
     mistakes: getMistakeNotebook()
   };
 }
+
+export const cache = {
+  get(key, fallback = null) {
+    return safeReadJson(key, fallback);
+  },
+  set(key, value) {
+    return safeWriteJson(key, value);
+  },
+  remove(key) {
+    try {
+      localStorage.removeItem(key);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  getState,
+  saveState,
+  clearState,
+  getAttemptsHistory,
+  saveAttemptRecord,
+  getMistakeNotebook,
+  upsertMistakesFromSession,
+  clearMistakeEntry,
+  exportAppBackup
+};
