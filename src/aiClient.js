@@ -1,4 +1,5 @@
-const GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const GEMINI_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_MODELS = [GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-2.5-flash"];
 
 export function validateMcqPayload(items) {
   if (!Array.isArray(items)) return [];
@@ -6,8 +7,10 @@ export function validateMcqPayload(items) {
     (q) =>
       q &&
       typeof q.question === "string" &&
+      q.question.trim().length > 0 &&
       Array.isArray(q.options) &&
       q.options.length === 4 &&
+      q.options.every((opt) => opt && ["A", "B", "C", "D"].includes(opt.key) && typeof opt.text === "string") &&
       ["A", "B", "C", "D"].includes(q.answer) &&
       typeof q.sourcePage === "string"
   );
@@ -16,12 +19,35 @@ export function validateMcqPayload(items) {
 function buildPdfContext(pdfs) {
   const parts = [];
   for (const pdf of pdfs || []) {
-    if (!Array.isArray(pdf.extractedPages) || !pdf.extractedPages.length) continue;
+    if (!Array.isArray(pdf?.extractedPages) || !pdf.extractedPages.length) continue;
     for (const p of pdf.extractedPages.slice(0, 12)) {
-      parts.push(`[${pdf.sourceLabel} • ${pdf.name} • p.${p.page}] ${p.text.slice(0, 1200)}`);
+      const label = pdf.sourceLabel || "PDF";
+      const name = pdf.name || "document.pdf";
+      const pageNum = p?.page || 1;
+      const text = String(p?.text || "").slice(0, 1200);
+      if (text) parts.push(`[${label} • ${name} • p.${pageNum}] ${text}`);
     }
   }
   return parts.join("\n\n").slice(0, 24000);
+}
+
+function extractJsonArray(rawText) {
+  const cleaned = String(rawText || "")
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("[");
+    const end = cleaned.lastIndexOf("]");
+    if (start !== -1 && end !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error("Invalid JSON");
+  }
 }
 
 export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey }) {
@@ -35,7 +61,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
     return {
       ok: false,
       reason: "no_pdf_text",
-      message: "PDF से टेक्स्ट नहीं निकल पाया (स्कैन/इमेज PDF हो सकती है या दोबारा अपलोड करें)।"
+      message: "PDF से टेक्स्ट नहीं निकल पाया (पेज रीलोड के बाद PDF दोबारा अपलोड करें या स्कैन/इमेज PDF न हो)।"
     };
   }
 
@@ -63,43 +89,54 @@ PDF CONTEXT:
 ${context}
 `.trim();
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
-    key
-  )}`;
+  let lastError = "";
+  let data = null;
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
-    })
-  });
+  for (const model of FALLBACK_MODELS) {
+    const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent?key=${encodeURIComponent(
+      key
+    )}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+      })
+    });
 
-  if (!res.ok) {
+    if (res.ok) {
+      data = await res.json();
+      break;
+    }
+
     const errText = await res.text().catch(() => "");
-    return { ok: false, reason: "api_error", message: `API Error (${res.status}): ${errText.slice(0, 180)}` };
+    lastError = `API Error (${res.status} on ${model}): ${errText.slice(0, 140)}`;
+    if (res.status !== 404) break;
   }
 
-  const data = await res.json();
+  if (!data) {
+    return { ok: false, reason: "api_error", message: lastError || "API request failed." };
+  }
+
   const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
 
   let parsed = [];
   try {
-    parsed = JSON.parse(raw);
+    parsed = extractJsonArray(raw);
   } catch {
     return { ok: false, reason: "parse_error", message: "AI का रिस्पॉन्स JSON में नहीं आया।" };
   }
 
   const questions = validateMcqPayload(parsed).map((q, i) => ({
     id: `q_${Date.now()}_${i}`,
-    number: `Q.${i + 1}/${count}`,
+    number: `Q.${i + 1}/${qCount}`,
     marking: "+1 / -0.25",
-    question: q.question,
+    question: q.question.trim(),
     options: q.options,
     answer: q.answer,
-    sourcePage: q.sourcePage,
-    snippet: q.snippet || ""
+    sourcePage: q.sourcePage.trim(),
+    snippet: (q.snippet || "").trim()
   }));
 
   if (!questions.length) {
