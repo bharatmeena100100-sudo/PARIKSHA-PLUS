@@ -18,14 +18,11 @@ export function validateMcqPayload(items) {
   );
 }
 
-function sanitizeApiKey(rawKey) {
-  const cleaned = String(rawKey || "")
+function cleanKey(rawKey) {
+  return String(rawKey || "")
     .trim()
-    .replace(/^['"]|['"]$/g, "");
-  const match = cleaned.match(/AIza[0-9A-Za-z_-]{20,}/);
-  if (match) return match[0];
-  if (/^https?:\/\//i.test(cleaned) || /[[\]\s]/.test(cleaned)) return "";
-  return cleaned;
+    .replace(/^['"]|['"]$/g, "")
+    .replace(/\s+/g, "");
 }
 
 function buildPdfContext(pdfs) {
@@ -63,12 +60,12 @@ function extractJsonArray(rawText) {
 }
 
 export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey }) {
-  const key = sanitizeApiKey(apiKey);
-  if (!key) {
+  const key = cleanKey(apiKey);
+  if (!key || key.length < 15 || /^https?:\/\//i.test(key)) {
     return {
       ok: false,
       reason: "no_key",
-      message: "सही Gemini API Key डालें (AIza... वाली key, URL या टोकन नहीं)।"
+      message: "कृपया Progress → API Key (BYOK) में सही Gemini API Key पेस्ट करके Save करें।"
     };
   }
 
@@ -102,22 +99,16 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
       .replace(/[^a-zA-Z0-9._-]/g, "");
     if (!model) continue;
 
-    const url =
-      "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
-      model +
-      ":generateContent?key=" +
-      encodeURIComponent(key);
-
-    if (!url.startsWith("[https://generativelanguage.googleapis.com/](https://generativelanguage.googleapis.com/)")) {
-      return { ok: false, reason: "bad_url", message: "गलत API URL बना है।" };
-    }
+    const urlObj = new URL("[https://generativelanguage.googleapis.com](https://generativelanguage.googleapis.com)");
+    urlObj.pathname = `/v1beta/models/${model}:generateContent`;
+    urlObj.searchParams.set("key", key);
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 45000);
 
     let res;
     try {
-      res = await fetch(url, {
+      res = await fetch(urlObj.toString(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
