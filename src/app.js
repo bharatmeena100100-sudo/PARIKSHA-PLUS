@@ -163,7 +163,11 @@ function initApp() {
     const itemsHtml = pdfs
       .map((p) => {
         const count = Array.isArray(p.extractedPages) ? p.extractedPages.length : 0;
-        const status = p.file ? `${count}p text ready` : "re-upload PDF to read text";
+        const status = p.statusText
+          ? p.statusText
+          : p.file
+            ? `${count}p text ready`
+            : "re-upload PDF to read text";
         return `
           <div class="pdf-item" data-id="${p.id}">
             <div>
@@ -182,7 +186,7 @@ function initApp() {
       <button class="pill-btn" id="addPdfBtn" style="width:100%;border-radius:12px" type="button" ${
         pdfs.length >= MAX_PDFS ? "disabled" : ""
       }>${pdfs.length >= MAX_PDFS ? "Limit Reached (3/3)" : addLabel}</button>
-      <input id="pdfFileInput" type="file" accept="application/pdf,.pdf" class="hidden" />
+      <input id="pdfFileInput" type="file" accept=".pdf,.txt,.md,.html,.htm,image/*,application/pdf" class="hidden" />
     `;
 
     const input = document.getElementById("pdfFileInput");
@@ -414,3 +418,4 @@ function initApp() {
 }
 
 document.addEventListener("DOMContentLoaded", initApp);
+```[cite: 12]
