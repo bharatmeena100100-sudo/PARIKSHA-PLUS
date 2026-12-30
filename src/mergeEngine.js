@@ -1,12 +1,160 @@
-export const EMPTY_MERGED_NOTES = {
-  pdfCount: 0,
-  duplicatesRemovedPct: 0,
-  conflicts: [],
-  facts: []
-};
+import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.min.mjs";
 
-export function filterFacts(facts, filterKey) {
-  if (!Array.isArray(facts)) return [];
-  if (filterKey === "b") return facts.filter((f) => f.origin === "b" || f.origin === "both");
-  return facts;
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.worker.min.mjs";
+
+export const MAX_PDFS = 3;
+
+export function createInitialPdfState() {
+  return [];
+}
+
+export function detectFileKind(file) {
+  const name = (file?.name || "").toLowerCase();
+  const mime = (file?.type || "").toLowerCase();
+
+  if (mime.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/.test(name)) {
+    return { kind: "image", label: "Image file", status: "Image file — text not available" };
+  }
+  if (mime.includes("html") || /\.(html?|xhtml)$/.test(name)) {
+    return { kind: "html", label: "HTML file", status: "HTML file — text not available" };
+  }
+  if (mime.includes("pdf") || name.endsWith(".pdf")) {
+    return { kind: "pdf", label: "PDF file", status: "PDF uploaded" };
+  }
+  if (mime.startsWith("text/") || /\.(txt|md|csv|json|log)$/.test(name)) {
+    return { kind: "text", label: "Text file", status: "Text file ready" };
+  }
+  const ext = name.includes(".") ? name.split(".").pop().toUpperCase() : "Unknown";
+  return {
+    kind: "other",
+    label: `${ext} file`,
+    status: `${ext} file — text not available`
+  };
+}
+
+export function parsePageRange(rangeStr, totalPages) {
+  const matches = String(rangeStr || "").match(/\d+/g);
+  if (!matches || matches.length === 0) {
+    return { start: 1, end: Math.min(totalPages, 20) };
+  }
+  const start = Math.max(1, Math.min(totalPages, Number(matches[0]) || 1));
+  const end = Math.max(start, Math.min(totalPages, Number(matches[1] ?? matches[0]) || start));
+  return { start, end };
+}
+
+export async function extractPdfPagesText(file, rangeText = "Pages 1–20") {
+  const buffer = await file.arrayBuffer();
+  const doc = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const totalPages = doc.numPages || 1;
+  const { start, end } = parsePageRange(rangeText, totalPages);
+
+  const pages = [];
+  for (let p = start; p <= end; p += 1) {
+    const page = await doc.getPage(p);
+    const content = await page.getTextContent();
+    const text = content.items
+      .map((item) => ("str" in item ? item.str : ""))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (text) pages.push({ page: p, text });
+  }
+
+  return { totalPages, pages };
+}
+
+export async function addPdfFile(pdfs, file) {
+  if (!file) return { ok: false, reason: "no_file", pdfs };
+  if (pdfs.length >= MAX_PDFS) return { ok: false, reason: "limit", pdfs };
+
+  const cleanName = file.name.replace(/\s+/g, "_");
+  const nextIndex = pdfs.length + 1;
+  const info = detectFileKind(file);
+
+  let totalPages = 1;
+  let range = "N/A";
+  let extractedPages = [];
+  let statusText = info.status;
+
+  if (info.kind === "pdf") {
+    range = "Pages 1–20";
+    try {
+      const parsed = await extractPdfPagesText(file, range);
+      totalPages = parsed.totalPages;
+      extractedPages = parsed.pages;
+      range = `Pages 1–${Math.min(totalPages, 20)}`;
+      statusText =
+        extractedPages.length > 0
+          ? `${extractedPages.length}p text ready`
+          : "Scanned/image PDF — text not available";
+    } catch {
+      extractedPages = [];
+      statusText = "PDF unreadable — text not available";
+    }
+  } else if (info.kind === "text") {
+    try {
+      const raw = (await file.text()).replace(/\s+/g, " ").trim();
+      if (raw) {
+        extractedPages = [{ page: 1, text: raw }];
+        statusText = "text ready";
+      } else {
+        statusText = "Empty text file — text not available";
+      }
+    } catch {
+      statusText = "Text file — text not available";
+    }
+  }
+
+  const item = {
+    id: `pdf_${Date.now()}_${nextIndex}`,
+    name: cleanName,
+    kind: info.kind,
+    kindLabel: info.label,
+    statusText,
+    pages: totalPages,
+    range,
+    sourceLabel: `PDF ${String.fromCharCode(64 + nextIndex)}`,
+    file,
+    extractedPages
+  };
+
+  return { ok: true, pdfs: [...pdfs, item] };
+}
+
+export function removePdfById(pdfs, id) {
+  return pdfs.filter((item) => item.id !== id);
+}
+
+export async function updatePdfRange(pdfs, id, rangeText) {
+  const trimmed = (rangeText || "").trim();
+  if (!trimmed) return pdfs;
+
+  const out = [];
+  for (const item of pdfs) {
+    if (item.id !== id) {
+      out.push(item);
+      continue;
+    }
+    if (item.kind !== "pdf" || !item.file) {
+      out.push({ ...item, range: trimmed });
+      continue;
+    }
+    let pages = item.pages || 1;
+    let extractedPages = item.extractedPages || [];
+    let statusText = item.statusText;
+    try {
+      const parsed = await extractPdfPagesText(item.file, trimmed);
+      pages = parsed.totalPages;
+      extractedPages = parsed.pages;
+      statusText =
+        extractedPages.length > 0
+          ? `${extractedPages.length}p text ready`
+          : "Scanned/image PDF — text not available";
+    } catch {
+      statusText = "PDF unreadable — text not available";
+    }
+    out.push({ ...item, range: trimmed, pages, extractedPages, statusText });
+  }
+  return out;
 }
