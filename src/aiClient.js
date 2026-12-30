@@ -35,7 +35,7 @@ function buildPdfContext(pdfs) {
       const name = pdf.name || "document.pdf";
       const pageNum = p?.page || 1;
       const text = String(p?.text || "").slice(0, 1200);
-      if (text) parts.push(`[${label} • ${name} • p.${pageNum}] ${text}`);
+      if (text) parts.push("[" + label + " • " + name + " • p." + pageNum + "] " + text);
     }
   }
   return parts.join("\n\n").slice(0, 24000);
@@ -66,7 +66,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
     return {
       ok: false,
       reason: "no_key",
-      message: "सही Gemini API Key डालें (पूरा URL या [https://...] नहीं, केवल AIza... वाली key)।"
+      message: "सही Gemini API Key डालें (AIza... वाली key, URL या AQ.Ab8... टोकन नहीं)।"
     };
   }
 
@@ -80,36 +80,23 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
   }
 
   const qCount = Math.max(5, Math.min(Number(count) || 15, 25));
-  const prompt = `
-Generate ${qCount} MCQs strictly from the PDF CONTEXT below for ${exam} (${mode} mode).
-Use the same language as the PDF CONTEXT.
-Return ONLY a valid JSON array:
-[
-  {
-    "question": "...",
-    "options": [
-      {"key": "A", "text": "..."},
-      {"key": "B", "text": "..."},
-      {"key": "C", "text": "..."},
-      {"key": "D", "text": "..."}
-    ],
-    "answer": "A",
-    "sourcePage": "PDF A p.1",
-    "snippet": "short quote from context"
-  }
-]
-
-PDF CONTEXT:
-${context}
-`.trim();
+  const prompt = [
+    "Generate " + qCount + " MCQs strictly from the PDF CONTEXT below for " + exam + " (" + mode + " mode).",
+    "Use the same language as the PDF CONTEXT.",
+    "Return ONLY a valid JSON array:",
+    "[",
+    '  {"question":"...","options":[{"key":"A","text":"..."},{"key":"B","text":"..."},{"key":"C","text":"..."},{"key":"D","text":"..."}],"answer":"A","sourcePage":"PDF A p.1","snippet":"short quote from context"}',
+    "]",
+    "PDF CONTEXT:",
+    context
+  ].join("\n");
 
   let lastError = "";
   let data = null;
 
   for (const model of FALLBACK_MODELS) {
-    const endpoint = new URL(
-      `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent`
-    );
+    const base = "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)";
+    const endpoint = new URL(base + encodeURIComponent(model) + ":generateContent");
     endpoint.searchParams.set("key", key);
 
     const res = await fetch(endpoint.toString(), {
@@ -128,7 +115,7 @@ ${context}
 
     const errText = await res.text().catch(() => "");
     const cleanErr = errText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    lastError = `API Error (${res.status} on ${model}): ${cleanErr.slice(0, 140)}`;
+    lastError = "API Error (" + res.status + " on " + model + "): " + cleanErr.slice(0, 140);
     if (res.status === 401 || res.status === 403) break;
   }
 
@@ -146,8 +133,8 @@ ${context}
   }
 
   const questions = validateMcqPayload(parsed).map((q, i) => ({
-    id: `q_${Date.now()}_${i}`,
-    number: `Q.${i + 1}/${qCount}`,
+    id: "q_" + Date.now() + "_" + i,
+    number: "Q." + (i + 1) + "/" + qCount,
     marking: "+1 / -0.25",
     question: q.question.trim(),
     options: q.options,
