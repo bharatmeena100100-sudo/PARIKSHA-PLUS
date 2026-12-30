@@ -181,10 +181,10 @@
       <div class="exam-wrap">
         <button class="exam-btn" id="examDropdownBtn" type="button">RRB JE CBT-2 ▾</button>
         <div class="dropdown" id="examDropdown">
-          <button data-exam="RRB JE CBT-2">RRB JE CBT-2 ✓</button>
-          <button data-exam="RSSB JE">RSSB JE</button>
-          <button data-exam="SSC JE">SSC JE</button>
-          <button data-exam="GATE">GATE</button>
+          <button type="button" data-exam="RRB JE CBT-2">RRB JE CBT-2 ✓</button>
+          <button type="button" data-exam="RSSB JE">RSSB JE</button>
+          <button type="button" data-exam="SSC JE">SSC JE</button>
+          <button type="button" data-exam="GATE">GATE</button>
         </div>
       </div>
 
@@ -210,18 +210,7 @@
         <button class="seg-btn" type="button">100–120 full mock</button>
       </div>
 
-      <div class="pdf-box">
-        <div class="pdf-head"><span data-i18n="yourPdfs">Your PDFs</span><span>2 / 3</span></div>
-        <div class="pdf-item">
-          <div><strong>Coaching_A_Notes.pdf (120p)</strong><br /><span class="badge-teal" data-i18n="pages1">Pages 1–40</span></div>
-          <span>✕</span>
-        </div>
-        <div class="pdf-item">
-          <div><strong>Coaching_B_Notes.pdf (95p)</strong><br /><span class="badge-teal" data-i18n="pages2">Pages 12–48</span></div>
-          <span>✕</span>
-        </div>
-        <button class="pill-btn" style="width:100%;border-radius:12px" type="button" data-i18n="addPdf">+ Add PDF</button>
-      </div>
+      <div class="pdf-box"></div>
 
       <button class="btn-primary" id="genTestBtn" type="button" data-i18n="genTest">Generate Test</button>
       <button class="btn-outline" id="smartMergeBtn" type="button" data-i18n="smartMerge">Smart Merge (No Duplicates)</button>
@@ -230,9 +219,9 @@
     <!-- NOTES -->
     <section id="tab-notes" class="hidden">
       <h1 class="brand" style="margin-bottom:4px" data-i18n="mergedNotes">Merged Notes</h1>
-      <p class="mode-sub">2 PDFs • 38% Duplicates Removed</p>
+      <p class="mode-sub">0 PDFs • No merged data yet</p>
       <div style="height:6px;background:var(--border);border-radius:999px;margin:12px 0;overflow:hidden">
-        <div style="width:62%;height:100%;background:var(--teal)"></div>
+        <div id="mergeProgressBar" style="width:0%;height:100%;background:var(--teal)"></div>
       </div>
 
       <div class="filter-row">
@@ -241,38 +230,11 @@
         <button class="filter-pill" data-filter="conflict" type="button">⚠ Conflict Check</button>
       </div>
 
-      <div id="notes-conflict" class="conflict-card">
-        <strong>⚠ Values differ: minimum column cover</strong>
-        <div class="conflict-grid">
-          <div class="conflict-box"><strong>40 mm</strong><br /><small>PDF A p.18</small></div>
-          <div class="conflict-box alt"><strong>25 mm</strong><br /><small>PDF B p.12</small></div>
-        </div>
-        <p class="mode-sub">IS 456 cl. 26.4.2.1 gives 40 mm as the general rule; 25 mm is allowed only for small columns (≤200 mm, bars ≤12 mm).</p>
-      </div>
-
-      <div class="mode-card notes-all">
-        <div>
-          <p class="mode-title">IS 456:2000: minimum grade for reinforced concrete is M20.</p>
-          <span class="badge-teal">Source: PDF A p.14 + PDF B p.9</span>
-        </div>
-      </div>
-
-      <div class="mode-card notes-all notes-b">
-        <div>
-          <p class="mode-title">IS 800:2007: γm0 for resistance governed by yielding is 1.10.</p>
-          <span class="badge-teal">Source: PDF B p.22</span>
-        </div>
-      </div>
-
-      <div class="mode-card notes-b">
-        <div>
-          <p class="mode-title">BOD₅ is measured over 5 days at 20 °C.</p>
-          <span class="badge-teal">Source: PDF B p.44</span>
-        </div>
-      </div>
+      <div id="notes-conflict" class="conflict-card hidden"></div>
+      <div id="liveMergedBox"></div>
 
       <div class="seg-row">
-        <button class="btn-outline" type="button">Export Clean PDF</button>
+        <button class="btn-outline" id="exportNotesBtn" type="button">Export Notes</button>
         <button class="btn-primary" id="createMockBtn" type="button">Create 120-Q Mock</button>
       </div>
     </section>
@@ -280,65 +242,15 @@
     <!-- TESTS -->
     <section id="tab-tests" class="hidden">
       <h1 class="brand" style="margin-bottom:4px" data-i18n="navTests">Tests</h1>
-      <p class="mode-sub" style="margin-bottom:16px">Pick up where you left off</p>
-      <div class="test-card">
-        <div><strong>RRB JE CBT-2 full mock</strong><br /><span class="mode-sub">120 Q, Q.14 of 120</span></div>
-        <button class="test-cta open-player" type="button">Resume</button>
-      </div>
-      <div class="test-card">
-        <div><strong>RCC, IS 456 chapter test</strong><br /><span class="mode-sub">15 Q, Not started</span></div>
-        <button class="test-cta open-player" type="button">Start</button>
-      </div>
-      <div class="test-card">
-        <div><strong>Steel structures, IS 800</strong><br /><span class="mode-sub">12 Q, Not started</span></div>
-        <button class="test-cta open-player" type="button">Start</button>
-      </div>
-      <div class="test-card">
-        <div><strong>Environmental engineering</strong><br /><span class="mode-sub">10 Q, Scored 8 / 10</span></div>
-        <button class="test-cta open-player" type="button">Retake</button>
-      </div>
+      <p class="mode-sub" style="margin-bottom:16px">Your generated tests</p>
+      <div id="generatedTestsList"></div>
     </section>
 
     <!-- PROGRESS -->
     <section id="tab-progress" class="hidden">
       <h1 class="brand" style="margin-bottom:4px" data-i18n="navProgress">Progress</h1>
-      <p class="mode-sub" style="margin-bottom:14px">Sample data, last 7 days</p>
-
-      <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-val">6</div><div class="mode-sub">Tests</div></div>
-        <div class="kpi-card"><div class="kpi-val">68%</div><div class="mode-sub">Accuracy</div></div>
-        <div class="kpi-card"><div class="kpi-val">142</div><div class="mode-sub">Questions</div></div>
-      </div>
-
-      <div class="mode-card" style="display:block;cursor:default">
-        <p class="mode-title">Test scores</p>
-        <div class="bars-wrap">
-          <div class="bar-col"><small>52</small><div class="bar-fill" style="height:52%"></div></div>
-          <div class="bar-col"><small>60</small><div class="bar-fill" style="height:60%"></div></div>
-          <div class="bar-col"><small>58</small><div class="bar-fill" style="height:58%"></div></div>
-          <div class="bar-col"><small>71</small><div class="bar-fill" style="height:71%"></div></div>
-          <div class="bar-col"><small>76</small><div class="bar-fill" style="height:76%"></div></div>
-          <div class="bar-col"><small>80</small><div class="bar-fill" style="height:88%"></div></div>
-        </div>
-      </div>
-
-      <div class="mode-card" style="display:block;cursor:default">
-        <p class="mode-title" style="margin-bottom:12px">Accuracy by topic</p>
-        <div style="margin-bottom:12px">
-          <div style="display:flex;justify-content:space-between"><span>Environment</span><strong>82%</strong></div>
-          <div class="topic-bar"><div class="topic-fill" style="width:82%"></div></div>
-        </div>
-        <div style="margin-bottom:12px">
-          <div style="display:flex;justify-content:space-between"><span>RCC</span><strong>71%</strong></div>
-          <div class="topic-bar"><div class="topic-fill" style="width:71%"></div></div>
-        </div>
-        <div>
-          <div style="display:flex;justify-content:space-between"><span>Steel structures</span><strong>54%</strong></div>
-          <div class="topic-bar"><div class="topic-fill" style="width:54%"></div></div>
-        </div>
-      </div>
-
-      <button class="btn-outline open-player" type="button">Practise steel structures</button>
+      <p class="mode-sub" style="margin-bottom:14px">No attempts recorded yet</p>
+      <div id="liveProgressBox"></div>
       <button class="pill-btn" id="openByokBtn" style="width:100%;margin-top:10px;border-radius:14px" type="button">API Key (BYOK)</button>
     </section>
   </div>
@@ -347,31 +259,26 @@
   <section id="playerView" class="app-shell hidden" style="position:fixed;inset:0;background:var(--bg);z-index:35;overflow:auto">
     <div class="topbar">
       <div>
-        <strong style="font-size:24px">Q.14/120</strong><br />
+        <strong style="font-size:24px">Q.1/1</strong><br />
         <span class="badge-teal">+1 / -0.25</span>
       </div>
       <div style="text-align:right">
-        <span class="pill-btn">⏱ 01:08:42</span><br />
-        <small class="mode-sub">This question: 00:38</small>
+        <span class="pill-btn">⏱ 00:00:00</span><br />
+        <small class="mode-sub">This question: 00:00</small>
       </div>
     </div>
 
     <div class="mode-card" style="background:var(--surface);cursor:default">
-      <p class="mode-title" style="font-size:20px;line-height:1.45">
-        As per IS 800:2007, the maximum effective slenderness ratio of a compression member carrying dead and imposed loads is:
-      </p>
+      <p class="mode-title" style="font-size:20px;line-height:1.45"></p>
     </div>
 
-    <div class="opt-card selected"><span class="opt-letter">A</span> 180</div>
-    <div class="opt-card"><span class="opt-letter">B</span> 250</div>
-    <div class="opt-card"><span class="opt-letter">C</span> 350</div>
-    <div class="opt-card"><span class="opt-letter">D</span> 400</div>
+    <div class="opt-card"><span class="opt-letter">A</span></div>
+    <div class="opt-card"><span class="opt-letter">B</span></div>
+    <div class="opt-card"><span class="opt-letter">C</span></div>
+    <div class="opt-card"><span class="opt-letter">D</span></div>
 
     <button class="btn-outline" id="snippetBtn" type="button">View Source Snippet ▾</button>
-    <div id="snippetBox" class="mode-card hidden" style="margin-top:10px;cursor:default">
-      <span class="badge-teal" style="margin-top:0">PDF A p.52</span>
-      <p class="mode-sub" style="margin-top:8px">IS 800 Table 3: compression member under dead and imposed loads, KL/r limit 180.</p>
-    </div>
+    <div id="snippetBox" class="mode-card hidden" style="margin-top:10px;cursor:default"></div>
     <button class="btn-primary" id="saveNextBtn" style="margin-top:12px" type="button">Save & Next</button>
     <button class="pill-btn" id="exitPlayerBtn" type="button">Back to Tests</button>
   </section>
@@ -380,20 +287,13 @@
   <div class="sheet-backdrop" id="byokSheet">
     <div class="sheet">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <h2 style="margin:0">Free Limit Reached</h2>
+        <h2 style="margin:0">API Key (BYOK)</h2>
         <button class="pill-btn" id="closeByokBtn" type="button">✕</button>
       </div>
-      <p class="mode-sub" style="margin-top:8px">Your free limit is reached. For more searches/mocks, please insert your own API key.</p>
+      <p class="mode-sub" style="margin-top:8px">Paste your Gemini API key to generate tests from your uploaded PDFs.</p>
       <input id="apiKeyInput" type="password" placeholder="Paste API key" />
       <p class="mode-sub">🔒 Saved locally in your browser only</p>
       <button class="btn-primary" id="saveKeyBtn" type="button">Save Key</button>
-      <div class="mode-card" style="cursor:default">
-        <div>
-          <strong style="color:var(--primary)">Get free key</strong>
-          <p class="mode-sub">1. Sign in to your AI provider's console<br />2. Create a key, copy it and paste it above</p>
-        </div>
-      </div>
-      <button class="btn-outline" type="button">Buy Credits</button>
     </div>
   </div>
 
