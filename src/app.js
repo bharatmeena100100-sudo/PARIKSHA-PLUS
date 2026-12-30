@@ -7,6 +7,9 @@ import {
   removePdfById,
   updatePdfRange
 } from "./pdfEngine.js";
+import { SAMPLE_MERGED_NOTES, filterFacts } from "./mergeEngine.js";
+import { generateMockQuestions } from "./aiClient.js";
+import { createTestSession, selectOption, nextQuestion, formatHms } from "./testEngine.js";
 
 const I18N = {
   en: {
@@ -49,6 +52,9 @@ function initApp() {
   let lang = cache.getLang();
   let theme = cache.getTheme();
   let exam = cache.getExam();
+  let mode = saved.mode || "strict";
+  let activeFilter = "all";
+  let session = null;
 
   const router = initRouter((tab) => cache.saveState({ activeTab: tab }));
 
@@ -57,6 +63,9 @@ function initApp() {
   const examBtn = document.getElementById("examDropdownBtn");
   const examMenu = document.getElementById("examDropdown");
   const pdfBox = document.querySelector(".pdf-box");
+  const byokSheet = document.getElementById("byokSheet");
+  const apiKeyInput = document.getElementById("apiKeyInput");
+  const saveKeyBtn = document.getElementById("saveKeyBtn");
 
   function applyTheme(nextTheme) {
     theme = nextTheme;
@@ -79,6 +88,16 @@ function initApp() {
     exam = nextExam;
     cache.setExam(exam);
     if (examBtn) examBtn.textContent = `${exam} ▾`;
+  }
+
+  function applyMode(nextMode) {
+    mode = nextMode;
+    cache.saveState({ mode });
+    document.querySelectorAll(".mode-card[data-mode]").forEach((card) => {
+      const active = card.dataset.mode === mode;
+      card.classList.toggle("active", active);
+      if (card.lastElementChild) card.lastElementChild.textContent = active ? "◉" : "○";
+    });
   }
 
   function renderPdfList() {
@@ -142,6 +161,39 @@ function initApp() {
     });
   }
 
+  function applyNotesFilter(filterKey) {
+    activeFilter = filterKey;
+    document.querySelectorAll(".filter-pill").forEach((p) => {
+      p.classList.toggle("active", p.dataset.filter === filterKey);
+    });
+    const conflictEl = document.getElementById("notes-conflict");
+    if (conflictEl) {
+      conflictEl.style.display = filterKey === "all" || filterKey === "conflict" ? "block" : "none";
+    }
+    const visibleFacts = filterFacts(SAMPLE_MERGED_NOTES.facts, filterKey);
+    document.querySelectorAll(".notes-all").forEach((el) => {
+      el.style.display = filterKey === "all" ? "flex" : "none";
+    });
+    document.querySelectorAll(".notes-b").forEach((el) => {
+      const show = filterKey === "all" || (filterKey === "b" && visibleFacts.length > 0);
+      el.style.display = show ? "flex" : "none";
+    });
+  }
+
+  async function startTestFlow() {
+    const apiKey = cache.getByokKey();
+    const res = await generateMockQuestions({ exam, mode, pdfs, apiKey });
+    session = createTestSession(res.questions);
+    router.openPlayer();
+
+    const timerBadge = document.querySelector("#playerView .topbar .pill-btn");
+    if (timerBadge) timerBadge.textContent = `⏱ ${formatHms(session.elapsedSec)}`;
+
+    if (!res.ok && res.reason === "no_key") {
+      byokSheet?.classList.add("open");
+    }
+  }
+
   themeBtn?.addEventListener("click", () => applyTheme(theme === "dark" ? "light" : "dark"));
   langBtn?.addEventListener("click", () => applyLang(lang === "en" ? "hi" : "en"));
   examBtn?.addEventListener("click", () => examMenu?.classList.toggle("open"));
@@ -152,18 +204,68 @@ function initApp() {
     });
   });
 
+  document.querySelectorAll(".mode-card[data-mode]").forEach((card) => {
+    card.addEventListener("click", () => applyMode(card.dataset.mode));
+  });
+
+  document.querySelectorAll(".filter-pill").forEach((pill) => {
+    pill.addEventListener("click", () => applyNotesFilter(pill.dataset.filter));
+  });
+
+  document.querySelectorAll(".opt-card").forEach((opt) => {
+    opt.addEventListener("click", () => {
+      document.querySelectorAll(".opt-card").forEach((x) => x.classList.remove("selected"));
+      opt.classList.add("selected");
+      const letter = opt.querySelector(".opt-letter")?.textContent?.trim();
+      if (session && letter) {
+        const q = session.questions[session.index];
+        if (q) session = selectOption(session, q.id, letter);
+      }
+    });
+  });
+
+  const snippetBtn = document.getElementById("snippetBtn");
+  const snippetBox = document.getElementById("snippetBox");
+  snippetBtn?.addEventListener("click", () => {
+    const hidden = snippetBox?.classList.toggle("hidden");
+    if (snippetBtn) {
+      snippetBtn.textContent = hidden ? "View Source Snippet ▾" : "View Source Snippet ▲";
+    }
+  });
+
   document.getElementById("smartMergeBtn")?.addEventListener("click", () => router.goTo("notes"));
-  document.getElementById("genTestBtn")?.addEventListener("click", () => router.openPlayer());
-  document.getElementById("createMockBtn")?.addEventListener("click", () => router.openPlayer());
+  document.getElementById("genTestBtn")?.addEventListener("click", startTestFlow);
+  document.getElementById("createMockBtn")?.addEventListener("click", startTestFlow);
   document.querySelectorAll(".open-player").forEach((b) => b.addEventListener("click", () => router.openPlayer()));
   document.getElementById("exitPlayerBtn")?.addEventListener("click", () => router.closePlayer());
+
+  document.getElementById("saveNextBtn")?.addEventListener("click", () => {
+    if (session) session = nextQuestion(session);
+    if (!cache.getByokKey()) {
+      byokSheet?.classList.add("open");
+    }
+  });
+
+  document.getElementById("openByokBtn")?.addEventListener("click", () => byokSheet?.classList.add("open"));
+  document.getElementById("closeByokBtn")?.addEventListener("click", () => byokSheet?.classList.remove("open"));
+  saveKeyBtn?.addEventListener("click", () => {
+    const val = apiKeyInput?.value?.trim();
+    if (!val) return;
+    cache.setByokKey(val);
+    if (saveKeyBtn) saveKeyBtn.textContent = "Key saved ✓";
+  });
+
+  if (apiKeyInput && cache.getByokKey()) {
+    apiKeyInput.value = cache.getByokKey();
+  }
 
   applyTheme(theme);
   applyLang(lang);
   applyExam(exam);
+  applyMode(mode);
   renderPdfList();
+  applyNotesFilter(activeFilter);
   router.goTo(saved.activeTab || "home");
 }
 
 document.addEventListener("DOMContentLoaded", initApp);
-
