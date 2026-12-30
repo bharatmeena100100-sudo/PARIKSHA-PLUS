@@ -1,5 +1,5 @@
-export const GEMINI_MODEL = "gemini-3.5-flash-lite";
-const FALLBACK_MODELS = [GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-2.5-flash"];
+export const GEMINI_MODEL = "gemini-2.5-flash";
+const FALLBACK_MODELS = [GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"];
 
 export function validateMcqPayload(items) {
   if (!Array.isArray(items)) return [];
@@ -93,13 +93,12 @@ ${context}
   let data = null;
 
   for (const model of FALLBACK_MODELS) {
-    const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent`;
+    const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent?key=${encodeURIComponent(
+      key
+    )}`;
     const res = await fetch(url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": key
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
