@@ -16,6 +16,16 @@ export function validateMcqPayload(items) {
   );
 }
 
+function sanitizeApiKey(rawKey) {
+  const cleaned = String(rawKey || "")
+    .trim()
+    .replace(/^['"]|['"]$/g, "");
+  const match = cleaned.match(/AIza[0-9A-Za-z_-]{20,}/);
+  if (match) return match[0];
+  if (/^https?:\/\//i.test(cleaned) || /[[\]\s]/.test(cleaned)) return "";
+  return cleaned;
+}
+
 function buildPdfContext(pdfs) {
   const parts = [];
   for (const pdf of pdfs || []) {
@@ -51,9 +61,13 @@ function extractJsonArray(rawText) {
 }
 
 export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey }) {
-  const key = (apiKey || "").trim();
+  const key = sanitizeApiKey(apiKey);
   if (!key) {
-    return { ok: false, reason: "no_key", message: "पहले API Key डालें और Save करें।" };
+    return {
+      ok: false,
+      reason: "no_key",
+      message: "सही Gemini API Key डालें (पूरा URL या [https://...] नहीं, केवल AIza... वाली key)।"
+    };
   }
 
   const context = buildPdfContext(pdfs);
@@ -93,10 +107,12 @@ ${context}
   let data = null;
 
   for (const model of FALLBACK_MODELS) {
-    const url = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent?key=${encodeURIComponent(
-      key
-    )}`;
-    const res = await fetch(url, {
+    const endpoint = new URL(
+      `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){model}:generateContent`
+    );
+    endpoint.searchParams.set("key", key);
+
+    const res = await fetch(endpoint.toString(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
