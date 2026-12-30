@@ -2,7 +2,10 @@ const STORAGE_KEYS = {
   state: "pariksha_app_state_v1",
   attempts: "pariksha_attempts_v1",
   mistakes: "pariksha_mistakes_v1",
-  tests: "pariksha_tests_v1"
+  tests: "pariksha_tests_v1",
+  lang: "pariksha_lang_v1",
+  theme: "pariksha_theme_v1",
+  exam: "pariksha_exam_v1"
 };
 
 function safeReadJson(key, fallback) {
@@ -19,6 +22,24 @@ function safeReadJson(key, fallback) {
 function safeWriteJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function safeReadString(key, fallback = "") {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw && String(raw).trim() ? String(raw).trim() : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWriteString(key, value) {
+  try {
+    localStorage.setItem(key, String(value ?? ""));
     return true;
   } catch {
     return false;
@@ -47,6 +68,44 @@ export function clearState() {
   } catch {
     return false;
   }
+}
+
+export function getLang() {
+  const state = getState();
+  const raw = safeReadString(STORAGE_KEYS.lang, state.lang || "hi").toLowerCase();
+  return raw === "en" ? "en" : "hi";
+}
+
+export function setLang(lang) {
+  const normalized = String(lang || "").toLowerCase() === "en" ? "en" : "hi";
+  safeWriteString(STORAGE_KEYS.lang, normalized);
+  saveState({ lang: normalized });
+  return normalized;
+}
+
+export function getTheme() {
+  const state = getState();
+  const raw = safeReadString(STORAGE_KEYS.theme, state.theme || "light").toLowerCase();
+  return raw === "dark" ? "dark" : "light";
+}
+
+export function setTheme(theme) {
+  const normalized = String(theme || "").toLowerCase() === "dark" ? "dark" : "light";
+  safeWriteString(STORAGE_KEYS.theme, normalized);
+  saveState({ theme: normalized });
+  return normalized;
+}
+
+export function getExam() {
+  const state = getState();
+  return safeReadString(STORAGE_KEYS.exam, state.exam || "RRB JE CBT-2");
+}
+
+export function setExam(exam) {
+  const normalized = String(exam || "RRB JE CBT-2").trim() || "RRB JE CBT-2";
+  safeWriteString(STORAGE_KEYS.exam, normalized);
+  saveState({ exam: normalized });
+  return normalized;
 }
 
 export function getAttemptsHistory() {
@@ -142,6 +201,9 @@ export function exportAppBackup() {
   return {
     exportedAt: new Date().toISOString(),
     state: getState(),
+    lang: getLang(),
+    theme: getTheme(),
+    exam: getExam(),
     attempts: getAttemptsHistory(),
     mistakes: getMistakeNotebook()
   };
@@ -165,6 +227,12 @@ export const cache = {
   getState,
   saveState,
   clearState,
+  getLang,
+  setLang,
+  getTheme,
+  setTheme,
+  getExam,
+  setExam,
   getAttemptsHistory,
   saveAttemptRecord,
   getMistakeNotebook,
