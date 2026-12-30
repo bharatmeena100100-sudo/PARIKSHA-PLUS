@@ -5,7 +5,8 @@ const STORAGE_KEYS = {
   tests: "pariksha_tests_v1",
   lang: "pariksha_lang_v1",
   theme: "pariksha_theme_v1",
-  exam: "pariksha_exam_v1"
+  exam: "pariksha_exam_v1",
+  byokKey: "pariksha_byok_key_v1"
 };
 
 function safeReadJson(key, fallback) {
@@ -106,6 +107,24 @@ export function setExam(exam) {
   safeWriteString(STORAGE_KEYS.exam, normalized);
   saveState({ exam: normalized });
   return normalized;
+}
+
+export function getByokKey() {
+  return safeReadString(STORAGE_KEYS.byokKey, "");
+}
+
+export function setByokKey(key) {
+  const clean = String(key || "").trim();
+  if (!clean) {
+    try {
+      localStorage.removeItem(STORAGE_KEYS.byokKey);
+    } catch {
+      // ignore
+    }
+    return "";
+  }
+  safeWriteString(STORAGE_KEYS.byokKey, clean);
+  return clean;
 }
 
 export function getAttemptsHistory() {
@@ -233,6 +252,8 @@ export const cache = {
   setTheme,
   getExam,
   setExam,
+  getByokKey,
+  setByokKey,
   getAttemptsHistory,
   saveAttemptRecord,
   getMistakeNotebook,
