@@ -33,15 +33,15 @@ function buildPdfContext(pdfs) {
   const parts = [];
   for (const pdf of pdfs || []) {
     if (!Array.isArray(pdf?.extractedPages) || !pdf.extractedPages.length) continue;
-    for (const p of pdf.extractedPages.slice(0, 8)) {
+    for (const p of pdf.extractedPages.slice(0, 6)) {
       const label = pdf.sourceLabel || "PDF";
       const name = pdf.name || "document.pdf";
       const pageNum = p?.page || 1;
-      const text = String(p?.text || "").slice(0, 900);
+      const text = String(p?.text || "").slice(0, 750);
       if (text) parts.push("[" + label + " • " + name + " • p." + pageNum + "] " + text);
     }
   }
-  return parts.join("\n\n").slice(0, 12000);
+  return parts.join("\n\n").slice(0, 9000);
 }
 
 function extractJsonArray(rawText) {
@@ -63,6 +63,10 @@ function extractJsonArray(rawText) {
   }
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey }) {
   const key = cleanKey(apiKey);
   if (!key || key.length < 15 || key.indexOf("http") === 0) {
@@ -82,7 +86,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
     };
   }
 
-  const qCount = Math.max(5, Math.min(Number(count) || 15, 15));
+  const qCount = Math.max(5, Math.min(Number(count) || 10, 12));
   const prompt = [
     "Generate " + qCount + " MCQs strictly from the PDF CONTEXT below for " + exam + " (" + mode + " mode).",
     "Use the same language as the PDF CONTEXT.",
@@ -111,43 +115,69 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
       ":generateContent?key=" +
       encodeURIComponent(key);
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 45000);
+    const maxAttempts = 2;
+    let modelOk = false;
 
-    let res;
-    try {
-      res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
-        })
-      });
-    } catch (err) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 45000);
+
+      let res;
+      try {
+        res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+          })
+        });
+      } catch (err) {
+        clearTimeout(timeoutId);
+        const isAbort = err && err.name === "AbortError";
+        lastError = isAbort
+          ? "Timeout on " + model + " (45s). कम पेज या छोटा टेस्ट try करें।"
+          : "Network error on " + model + ": " + String((err && err.message) || err).slice(0, 120);
+        if (attempt < maxAttempts) {
+          await sleep(1500 * attempt);
+          continue;
+        }
+        break;
+      }
       clearTimeout(timeoutId);
-      const isAbort = err && err.name === "AbortError";
-      lastError = isAbort
-        ? "Timeout on " + model + " (45s). कम पेज या छोटा टेस्ट try करें।"
-        : "Network error on " + model + ": " + String((err && err.message) || err).slice(0, 120);
-      continue;
-    }
-    clearTimeout(timeoutId);
 
-    if (res.ok) {
-      data = await res.json();
+      if (res.ok) {
+        data = await res.json();
+        modelOk = true;
+        break;
+      }
+
+      const errText = await res.text().catch(() => "");
+      const cleanErr = errText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      lastError = "API Error (" + res.status + " on " + model + "): " + cleanErr.slice(0, 140);
+
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false, reason: "auth_error", message: lastError };
+      }
+
+      if ((res.status === 503 || res.status === 429 || res.status >= 500) && attempt < maxAttempts) {
+        await sleep(1500 * attempt);
+        continue;
+      }
+
       break;
     }
 
-    const errText = await res.text().catch(() => "");
-    const cleanErr = errText.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    lastError = "API Error (" + res.status + " on " + model + "): " + cleanErr.slice(0, 140);
-    if (res.status === 401 || res.status === 403) break;
+    if (modelOk) break;
   }
 
   if (!data) {
-    return { ok: false, reason: "api_error", message: lastError || "API request failed." };
+    return {
+      ok: false,
+      reason: "api_error",
+      message: (lastError || "API request failed.") + " (थोड़ी देर बाद दोबारा कोशिश करें।)"
+    };
   }
 
   const raw =
