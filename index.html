@@ -63,6 +63,11 @@
       font-weight: 600;
       cursor: pointer;
     }
+    .pill-btn.is-active {
+      border-color: var(--indigo);
+      background: var(--indigo-soft);
+      color: var(--indigo);
+    }
     .exam-wrap { position: relative; margin-bottom: 14px; }
     .exam-btn {
       background: var(--primary);
@@ -155,7 +160,6 @@
     }
     .opt-card.selected .opt-letter { background: var(--primary); color: var(--primary-ink, #fff); }
 
-    /* Unique Pariksha AI Navigator Chips (not Testbook clone) */
     .chip-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
     .q-chip {
       position: relative; border: 1.5px solid var(--border); background: var(--surface);
@@ -167,7 +171,10 @@
     .q-chip.st-not_answered { border-color: var(--amber); background: var(--amber-soft); color: var(--amber); }
     .q-chip.is-current { box-shadow: 0 0 0 2px var(--primary); }
     .legend-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-    .legend-chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); }
+    .legend-chip {
+      font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); cursor: pointer; font-weight: 600;
+    }
 
     .sheet-backdrop {
       position: fixed; inset: 0; background: rgba(8, 13, 34, 0.55);
@@ -191,7 +198,6 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- HOME -->
     <section id="tab-home">
       <div class="topbar">
         <h1 class="brand">Pariksha<span>AI</span></h1>
@@ -214,7 +220,7 @@
       <div class="mode-card active" data-mode="strict">
         <div>
           <p class="mode-title" data-i18n="modeStrict">Strict PDF MCQs</p>
-          <p class="mode-sub" data-i18n="modeStrictSub">Every question comes from your pages.</p>
+          <p class="mode-sub" data-i18n="modeStrictSub">1 min/question paced MCQ practice from your pages.</p>
         </div>
         <span>◉</span>
       </div>
@@ -222,7 +228,7 @@
       <div class="mode-card" data-mode="pyq">
         <div>
           <p class="mode-title" data-i18n="modePyq">Exam-Vibe / PYQ-Style</p>
-          <p class="mode-sub" data-i18n="modePyqSub">Matched to past-paper patterns.</p>
+          <p class="mode-sub" data-i18n="modePyqSub">Timed by exam blueprint & mock length.</p>
           <span class="badge-teal" data-i18n="sourceBadge">Source page on every question</span>
         </div>
         <span>○</span>
@@ -239,7 +245,6 @@
       <button class="btn-outline" id="smartMergeBtn" type="button" data-i18n="smartMerge">Smart Merge (No Duplicates)</button>
     </section>
 
-    <!-- NOTES -->
     <section id="tab-notes" class="hidden">
       <h1 class="brand" style="margin-bottom:4px" data-i18n="mergedNotes">Merged Notes</h1>
       <p class="mode-sub">PDF अपलोड करें और Smart Merge चलाएँ।</p>
@@ -262,14 +267,12 @@
       </div>
     </section>
 
-    <!-- TESTS -->
     <section id="tab-tests" class="hidden">
       <h1 class="brand" style="margin-bottom:4px" data-i18n="navTests">Tests</h1>
       <p class="mode-sub" style="margin-bottom:16px">आपके बनाए और सबमिट किए गए टेस्ट</p>
       <div id="generatedTestsList"></div>
     </section>
 
-    <!-- PROGRESS -->
     <section id="tab-progress" class="hidden">
       <h1 class="brand" style="margin-bottom:4px" data-i18n="navProgress">Progress</h1>
       <p class="mode-sub" id="cloudSyncBadge" style="margin-bottom:14px">Cloud: Local only (Login to sync)</p>
@@ -280,7 +283,6 @@
     </section>
   </div>
 
-  <!-- UNIQUE PARIKSHA AI EXAM RUNNER -->
   <section id="playerView" class="app-shell hidden" style="position:fixed;inset:0;background:var(--bg);z-index:35;overflow:auto">
     <div class="topbar">
       <div>
@@ -288,8 +290,8 @@
         <span class="badge-teal">+1 / -0.25</span>
       </div>
       <div style="text-align:right">
-        <span class="pill-btn">⏱ 00:00:00</span><br />
-        <small class="mode-sub">This question: 00:00</small>
+        <span class="pill-btn" id="countdownPill">⏳ 00:15:00</span><br />
+        <small class="mode-sub" id="questionTimerText">This question: 00:00</small>
       </div>
     </div>
 
@@ -311,12 +313,12 @@
     <div id="snippetBox" class="mode-card hidden" style="margin-top:10px;cursor:default"></div>
 
     <div class="mode-card" style="display:block;cursor:default;margin-top:12px">
-      <p class="mode-title" style="font-size:15px;margin-bottom:8px">Question Map</p>
+      <p class="mode-title" style="font-size:15px;margin-bottom:8px">Question Map (Tap legend to jump)</p>
       <div class="legend-row">
-        <span class="legend-chip">Solved</span>
-        <span class="legend-chip">Review</span>
-        <span class="legend-chip">Solved+Review</span>
-        <span class="legend-chip">Skipped</span>
+        <button type="button" class="legend-chip" data-jump-status="answered">Solved</button>
+        <button type="button" class="legend-chip" data-jump-status="marked">Review</button>
+        <button type="button" class="legend-chip" data-jump-status="answered_marked">Solved+Review</button>
+        <button type="button" class="legend-chip" data-jump-status="not_answered">Skipped</button>
       </div>
       <div id="questionPalette" class="chip-grid"></div>
     </div>
@@ -328,7 +330,6 @@
     <button class="pill-btn" id="exitPlayerBtn" type="button">Exit Runner</button>
   </section>
 
-  <!-- BYOK SHEET -->
   <div class="sheet-backdrop" id="byokSheet">
     <div class="sheet">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -342,7 +343,6 @@
     </div>
   </div>
 
-  <!-- AUTH & FIREBASE CONFIG SHEET -->
   <div class="sheet-backdrop" id="authSheet">
     <div class="sheet">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -364,7 +364,6 @@
     </div>
   </div>
 
-  <!-- BOTTOM NAV -->
   <nav class="bottom-nav">
     <div class="bottom-nav-inner">
       <button class="nav-btn active" data-tab="home" type="button">⌂<br /><span data-i18n="navHome">Home</span></button>
