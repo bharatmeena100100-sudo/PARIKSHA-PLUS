@@ -1,1 +1,513 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pariksha AI</title>
+  <style>
+    :root {
+      --bg: #eef4fc;
+      --surface: #ffffff;
+      --surface-muted: #e6ecf5;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #1d4ed8;
+      --teal: #0f9b8e;
+      --teal-soft: #d9f3ef;
+      --border: #cbd5e1;
+      --danger-border: #c92a2a;
+      --danger-soft: #fdecec;
+    }
+    [data-theme="dark"] {
+      --bg: #080d22;
+      --surface: #121936;
+      --surface-muted: #1b2449;
+      --text: #eef2ff;
+      --muted: #9aa7c7;
+      --primary: #8fa8ff;
+      --primary-ink: #080d22;
+      --teal: #2dd4bf;
+      --teal-soft: #103b3d;
+      --border: #2a3763;
+      --danger-border: #f87171;
+      --danger-soft: #3a1922;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 88px;
+    }
+    .app-shell { max-width: 480px; margin: 0 auto; min-height: 100vh; padding: 14px 16px 24px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .brand { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+    .brand span { color: var(--teal); font-weight: 700; }
+    .top-actions { display: flex; gap: 8px; }
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .exam-wrap { position: relative; margin-bottom: 14px; }
+    .exam-btn {
+      background: var(--primary);
+      color: var(--primary-ink, #fff);
+      border: none;
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .dropdown {
+      position: absolute; top: 48px; left: 0; width: 240px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25); overflow: hidden; z-index: 20; display: none;
+    }
+    .dropdown.open { display: block; }
+    .dropdown button {
+      width: 100%; text-align: left; background: transparent; color: var(--text);
+      border: none; border-bottom: 1px solid var(--border); padding: 14px 16px; font-size: 16px; cursor: pointer;
+    }
+    .dropdown button:last-child { border-bottom: none; }
+    .mode-card {
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: 18px;
+      padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between;
+      align-items: flex-start; gap: 12px; cursor: pointer;
+    }
+    .mode-card.active { border-color: var(--primary); border-width: 2px; }
+    .mode-title { font-size: 18px; font-weight: 700; margin: 0 0 4px; }
+    .mode-sub { color: var(--muted); font-size: 14px; margin: 0; }
+    .badge-teal {
+      display: inline-block; margin-top: 8px; background: var(--teal-soft); color: var(--teal);
+      border-left: 4px solid var(--teal); padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    }
+    .seg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+    .seg-btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      border-radius: 999px; padding: 12px 10px; font-size: 15px; font-weight: 700; cursor: pointer;
+    }
+    .seg-btn.active { background: var(--primary); color: var(--primary-ink, #fff); border-color: var(--primary); }
+    .pdf-box { border: 1.5px dashed #64748b; border-radius: 20px; padding: 14px; margin-bottom: 14px; }
+    .pdf-head { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 10px; }
+    .pdf-item {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 12px 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .btn-primary {
+      width: 100%; background: var(--primary); color: var(--primary-ink, #fff); border: none;
+      border-radius: 14px; padding: 15px; font-size: 17px; font-weight: 700; cursor: pointer; margin-bottom: 10px;
+    }
+    .btn-outline {
+      width: 100%; background: var(--surface); color: var(--primary); border: 1.5px solid var(--primary);
+      border-radius: 14px; padding: 14px; font-size: 17px; font-weight: 700; cursor: pointer;
+    }
+    .filter-row { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0; }
+    .filter-pill {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 999px; padding: 9px 14px; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer;
+    }
+    .filter-pill.active { background: var(--primary); color: var(--primary-ink, #fff); border-color: var(--primary); }
+    .conflict-card {
+      background: var(--surface); border: 1.5px solid var(--danger-border); border-radius: 18px; padding: 16px; margin-bottom: 12px;
+    }
+    .conflict-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+    .conflict-box { padding: 12px; border-radius: 12px; background: var(--bg); }
+    .conflict-box.alt { background: var(--danger-soft); }
+    .test-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .test-cta {
+      background: var(--primary); color: var(--primary-ink, #fff); border: none; border-radius: 999px; padding: 10px 20px; font-weight: 700; cursor: pointer;
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 12px; }
+    .kpi-val { font-size: 24px; font-weight: 800; }
+    .bars-wrap { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; align-items: end; height: 140px; padding-top: 24px; }
+    .bar-col { display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+    .bar-fill { width: 100%; background: var(--primary); border-radius: 6px 6px 0 0; }
+    .topic-bar { height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .topic-fill { height: 100%; background: var(--teal); }
+    .opt-card {
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px;
+      padding: 14px 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; font-size: 18px; font-weight: 600; cursor: pointer;
+    }
+    .opt-card.selected { border-color: var(--primary); border-width: 2px; }
+    .opt-letter {
+      width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center;
+      background: var(--surface-muted); color: var(--text); font-size: 15px; font-weight: 700;
+    }
+    .opt-card.selected .opt-letter { background: var(--primary); color: var(--primary-ink, #fff); }
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(8, 13, 34, 0.55);
+      display: none; align-items: flex-end; justify-content: center; z-index: 40;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet { width: 100%; max-width: 480px; background: var(--surface); border-radius: 24px 24px 0 0; padding: 20px; }
+    .sheet input {
+      width: 100%; padding: 14px; border-radius: 14px; border: 1.5px solid var(--border);
+      font-size: 16px; margin: 12px 0; background: var(--bg); color: var(--text);
+    }
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border);
+      display: flex; justify-content: center; z-index: 30;
+    }
+    .bottom-nav-inner { width: 100%; max-width: 480px; display: grid; grid-template-columns: repeat(4, 1fr); }
+    .nav-btn { background: transparent; border: none; color: var(--muted); padding: 10px 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .nav-btn.active { color: var(--primary); font-weight: 700; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- HOME -->
+    <section id="tab-home">
+      <div class="topbar">
+        <h1 class="brand">Pariksha<span>AI</span></h1>
+        <div class="top-actions">
+          <button class="pill-btn" id="langToggle" type="button">हिं</button>
+          <button class="pill-btn" id="themeToggle" type="button">☾ Dark</button>
+        </div>
+      </div>
+
+      <div class="exam-wrap">
+        <button class="exam-btn" id="examDropdownBtn" type="button">RRB JE CBT-2 ▾</button>
+        <div class="dropdown" id="examDropdown">
+          <button data-exam="RRB JE CBT-2">RRB JE CBT-2 ✓</button>
+          <button data-exam="RSSB JE">RSSB JE</button>
+          <button data-exam="SSC JE">SSC JE</button>
+          <button data-exam="GATE">GATE</button>
+        </div>
+      </div>
+
+      <div class="mode-card active" data-mode="strict">
+        <div>
+          <p class="mode-title" data-i18n="modeStrict">Strict PDF MCQs</p>
+          <p class="mode-sub" data-i18n="modeStrictSub">Every question comes from your pages.</p>
+        </div>
+        <span>◉</span>
+      </div>
+
+      <div class="mode-card" data-mode="pyq">
+        <div>
+          <p class="mode-title" data-i18n="modePyq">Exam-Vibe / PYQ-Style</p>
+          <p class="mode-sub" data-i18n="modePyqSub">Matched to past-paper patterns.</p>
+          <span class="badge-teal" data-i18n="sourceBadge">Source page on every question</span>
+        </div>
+        <span>○</span>
+      </div>
+
+      <div class="seg-row">
+        <button class="seg-btn active" type="button">10–15 chapter</button>
+        <button class="seg-btn" type="button">100–120 full mock</button>
+      </div>
+
+      <div class="pdf-box">
+        <div class="pdf-head"><span data-i18n="yourPdfs">Your PDFs</span><span>2 / 3</span></div>
+        <div class="pdf-item">
+          <div><strong>Coaching_A_Notes.pdf (120p)</strong><br /><span class="badge-teal" data-i18n="pages1">Pages 1–40</span></div>
+          <span>✕</span>
+        </div>
+        <div class="pdf-item">
+          <div><strong>Coaching_B_Notes.pdf (95p)</strong><br /><span class="badge-teal" data-i18n="pages2">Pages 12–48</span></div>
+          <span>✕</span>
+        </div>
+        <button class="pill-btn" style="width:100%;border-radius:12px" type="button" data-i18n="addPdf">+ Add PDF</button>
+      </div>
+
+      <button class="btn-primary" id="genTestBtn" type="button" data-i18n="genTest">Generate Test</button>
+      <button class="btn-outline" id="smartMergeBtn" type="button" data-i18n="smartMerge">Smart Merge (No Duplicates)</button>
+    </section>
+
+    <!-- NOTES -->
+    <section id="tab-notes" class="hidden">
+      <h1 class="brand" style="margin-bottom:4px" data-i18n="mergedNotes">Merged Notes</h1>
+      <p class="mode-sub">2 PDFs • 38% Duplicates Removed</p>
+      <div style="height:6px;background:var(--border);border-radius:999px;margin:12px 0;overflow:hidden">
+        <div style="width:62%;height:100%;background:var(--teal)"></div>
+      </div>
+
+      <div class="filter-row">
+        <button class="filter-pill active" data-filter="all" type="button">All Facts</button>
+        <button class="filter-pill" data-filter="b" type="button">Added from PDF B</button>
+        <button class="filter-pill" data-filter="conflict" type="button">⚠ Conflict Check</button>
+      </div>
+
+      <div id="notes-conflict" class="conflict-card">
+        <strong>⚠ Values differ: minimum column cover</strong>
+        <div class="conflict-grid">
+          <div class="conflict-box"><strong>40 mm</strong><br /><small>PDF A p.18</small></div>
+          <div class="conflict-box alt"><strong>25 mm</strong><br /><small>PDF B p.12</small></div>
+        </div>
+        <p class="mode-sub">IS 456 cl. 26.4.2.1 gives 40 mm as the general rule; 25 mm is allowed only for small columns (≤200 mm, bars ≤12 mm).</p>
+      </div>
+
+      <div class="mode-card notes-all">
+        <div>
+          <p class="mode-title">IS 456:2000: minimum grade for reinforced concrete is M20.</p>
+          <span class="badge-teal">Source: PDF A p.14 + PDF B p.9</span>
+        </div>
+      </div>
+
+      <div class="mode-card notes-all notes-b">
+        <div>
+          <p class="mode-title">IS 800:2007: γm0 for resistance governed by yielding is 1.10.</p>
+          <span class="badge-teal">Source: PDF B p.22</span>
+        </div>
+      </div>
+
+      <div class="mode-card notes-b">
+        <div>
+          <p class="mode-title">BOD₅ is measured over 5 days at 20 °C.</p>
+          <span class="badge-teal">Source: PDF B p.44</span>
+        </div>
+      </div>
+
+      <div class="seg-row">
+        <button class="btn-outline" type="button">Export Clean PDF</button>
+        <button class="btn-primary" id="createMockBtn" type="button">Create 120-Q Mock</button>
+      </div>
+    </section>
+
+    <!-- TESTS -->
+    <section id="tab-tests" class="hidden">
+      <h1 class="brand" style="margin-bottom:4px" data-i18n="navTests">Tests</h1>
+      <p class="mode-sub" style="margin-bottom:16px">Pick up where you left off</p>
+      <div class="test-card">
+        <div><strong>RRB JE CBT-2 full mock</strong><br /><span class="mode-sub">120 Q, Q.14 of 120</span></div>
+        <button class="test-cta open-player" type="button">Resume</button>
+      </div>
+      <div class="test-card">
+        <div><strong>RCC, IS 456 chapter test</strong><br /><span class="mode-sub">15 Q, Not started</span></div>
+        <button class="test-cta open-player" type="button">Start</button>
+      </div>
+      <div class="test-card">
+        <div><strong>Steel structures, IS 800</strong><br /><span class="mode-sub">12 Q, Not started</span></div>
+        <button class="test-cta open-player" type="button">Start</button>
+      </div>
+      <div class="test-card">
+        <div><strong>Environmental engineering</strong><br /><span class="mode-sub">10 Q, Scored 8 / 10</span></div>
+        <button class="test-cta open-player" type="button">Retake</button>
+      </div>
+    </section>
+
+    <!-- PROGRESS -->
+    <section id="tab-progress" class="hidden">
+      <h1 class="brand" style="margin-bottom:4px" data-i18n="navProgress">Progress</h1>
+      <p class="mode-sub" style="margin-bottom:14px">Sample data, last 7 days</p>
+
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-val">6</div><div class="mode-sub">Tests</div></div>
+        <div class="kpi-card"><div class="kpi-val">68%</div><div class="mode-sub">Accuracy</div></div>
+        <div class="kpi-card"><div class="kpi-val">142</div><div class="mode-sub">Questions</div></div>
+      </div>
+
+      <div class="mode-card" style="display:block;cursor:default">
+        <p class="mode-title">Test scores</p>
+        <div class="bars-wrap">
+          <div class="bar-col"><small>52</small><div class="bar-fill" style="height:52%"></div></div>
+          <div class="bar-col"><small>60</small><div class="bar-fill" style="height:60%"></div></div>
+          <div class="bar-col"><small>58</small><div class="bar-fill" style="height:58%"></div></div>
+          <div class="bar-col"><small>71</small><div class="bar-fill" style="height:71%"></div></div>
+          <div class="bar-col"><small>76</small><div class="bar-fill" style="height:76%"></div></div>
+          <div class="bar-col"><small>80</small><div class="bar-fill" style="height:88%"></div></div>
+        </div>
+      </div>
+
+      <div class="mode-card" style="display:block;cursor:default">
+        <p class="mode-title" style="margin-bottom:12px">Accuracy by topic</p>
+        <div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between"><span>Environment</span><strong>82%</strong></div>
+          <div class="topic-bar"><div class="topic-fill" style="width:82%"></div></div>
+        </div>
+        <div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between"><span>RCC</span><strong>71%</strong></div>
+          <div class="topic-bar"><div class="topic-fill" style="width:71%"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between"><span>Steel structures</span><strong>54%</strong></div>
+          <div class="topic-bar"><div class="topic-fill" style="width:54%"></div></div>
+        </div>
+      </div>
+
+      <button class="btn-outline open-player" type="button">Practise steel structures</button>
+      <button class="pill-btn" id="openByokBtn" style="width:100%;margin-top:10px;border-radius:14px" type="button">API Key (BYOK)</button>
+    </section>
+  </div>
+
+  <!-- TEST PLAYER -->
+  <section id="playerView" class="app-shell hidden" style="position:fixed;inset:0;background:var(--bg);z-index:35;overflow:auto">
+    <div class="topbar">
+      <div>
+        <strong style="font-size:24px">Q.14/120</strong><br />
+        <span class="badge-teal">+1 / -0.25</span>
+      </div>
+      <div style="text-align:right">
+        <span class="pill-btn">⏱ 01:08:42</span><br />
+        <small class="mode-sub">This question: 00:38</small>
+      </div>
+    </div>
+
+    <div class="mode-card" style="background:var(--surface);cursor:default">
+      <p class="mode-title" style="font-size:20px;line-height:1.45">
+        As per IS 800:2007, the maximum effective slenderness ratio of a compression member carrying dead and imposed loads is:
+      </p>
+    </div>
+
+    <div class="opt-card selected"><span class="opt-letter">A</span> 180</div>
+    <div class="opt-card"><span class="opt-letter">B</span> 250</div>
+    <div class="opt-card"><span class="opt-letter">C</span> 350</div>
+    <div class="opt-card"><span class="opt-letter">D</span> 400</div>
+
+    <button class="btn-outline" id="snippetBtn" type="button">View Source Snippet ▲</button>
+    <div id="snippetBox" class="mode-card" style="margin-top:10px;display:block;cursor:default">
+      <span class="badge-teal" style="margin-top:0">PDF A p.52</span>
+      <p class="mode-sub" style="margin-top:8px">IS 800 Table 3: compression member under dead and imposed loads, KL/r limit 180.</p>
+    </div>
+    <button class="btn-primary" id="saveNextBtn" style="margin-top:12px" type="button">Save & Next</button>
+    <button class="pill-btn" id="exitPlayerBtn" type="button">Back to Tests</button>
+  </section>
+
+  <!-- BYOK SHEET -->
+  <div class="sheet-backdrop" id="byokSheet">
+    <div class="sheet">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h2 style="margin:0">Free Limit Reached</h2>
+        <button class="pill-btn" id="closeByokBtn" type="button">✕</button>
+      </div>
+      <p class="mode-sub" style="margin-top:8px">Your free limit is reached. For more searches/mocks, please insert your own API key.</p>
+      <input id="apiKeyInput" type="password" placeholder="Paste API key" />
+      <p class="mode-sub">🔒 Saved locally in your browser only</p>
+      <button class="btn-primary" id="saveKeyBtn" type="button">Save Key</button>
+      <div class="mode-card" style="cursor:default">
+        <div>
+          <strong style="color:var(--primary)">Get free key</strong>
+          <p class="mode-sub">1. Sign in to your AI provider's console<br />2. Create a key, copy it and paste it above</p>
+        </div>
+      </div>
+      <button class="btn-outline" type="button">Buy Credits</button>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bottom-nav">
+    <div class="bottom-nav-inner">
+      <button class="nav-btn active" data-tab="home" type="button">⌂<br /><span data-i18n="navHome">Home</span></button>
+      <button class="nav-btn" data-tab="notes" type="button">≡<br /><span data-i18n="navNotes">Notes</span></button>
+      <button class="nav-btn" data-tab="tests" type="button">✎<br /><span data-i18n="navTests">Tests</span></button>
+      <button class="nav-btn" data-tab="progress" type="button">◔<br /><span data-i18n="navProgress">Progress</span></button>
+    </div>
+  </nav>
+
+  <script>
+    const i18n = {
+      en: {
+        modeStrict: "Strict PDF MCQs", modeStrictSub: "Every question comes from your pages.",
+        modePyq: "Exam-Vibe / PYQ-Style", modePyqSub: "Matched to past-paper patterns.",
+        sourceBadge: "Source page on every question", yourPdfs: "Your PDFs",
+        pages1: "Pages 1–40", pages2: "Pages 12–48", addPdf: "+ Add PDF",
+        genTest: "Generate Test", smartMerge: "Smart Merge (No Duplicates)",
+        mergedNotes: "Merged Notes", navHome: "Home", navNotes: "Notes", navTests: "Tests", navProgress: "Progress"
+      },
+      hi: {
+        modeStrict: "केवल PDF से MCQ", modeStrictSub: "हर प्रश्न आपके पेजों से।",
+        modePyq: "परीक्षा पैटर्न / PYQ शैली", modePyqSub: "पिछले पेपरों के पैटर्न पर।",
+        sourceBadge: "हर प्रश्न पर स्रोत पेज", yourPdfs: "आपकी PDF",
+        pages1: "पेज 1–40", pages2: "पेज 12–48", addPdf: "+ PDF जोड़ें",
+        genTest: "टेस्ट बनाएँ", smartMerge: "स्मार्ट मर्ज (बिना दोहराव)",
+        mergedNotes: "मर्ज किए गए नोट्स", navHome: "होम", navNotes: "नोट्स", navTests: "टेस्ट", navProgress: "प्रगति"
+      }
+    };
+    let lang = "en";
+    const langBtn = document.getElementById("langToggle");
+    langBtn.addEventListener("click", () => {
+      lang = lang === "en" ? "hi" : "en";
+      langBtn.textContent = lang === "en" ? "हिं" : "EN";
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const k = el.dataset.i18n;
+        if (i18n[lang][k]) el.textContent = i18n[lang][k];
+      });
+    });
+
+    const tabs = ["home", "notes", "tests", "progress"];
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        tabs.forEach(t => document.getElementById("tab-" + t).classList.toggle("hidden", t !== target));
+        document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    const themeBtn = document.getElementById("themeToggle");
+    themeBtn.addEventListener("click", () => {
+      const root = document.documentElement;
+      const isDark = root.dataset.theme === "dark";
+      root.dataset.theme = isDark ? "light" : "dark";
+      themeBtn.textContent = isDark ? "☾ Dark" : "☀ Light";
+    });
+
+    const examBtn = document.getElementById("examDropdownBtn");
+    const examMenu = document.getElementById("examDropdown");
+    examBtn.addEventListener("click", () => examMenu.classList.toggle("open"));
+    examMenu.querySelectorAll("button").forEach(item => {
+      item.addEventListener("click", () => {
+        examBtn.textContent = item.dataset.exam + " ▾";
+        examMenu.classList.remove("open");
+      });
+    });
+
+    document.querySelectorAll(".mode-card[data-mode]").forEach(card => {
+      card.addEventListener("click", () => {
+        document.querySelectorAll(".mode-card[data-mode]").forEach(c => { c.classList.remove("active"); c.lastElementChild.textContent = "○"; });
+        card.classList.add("active"); card.lastElementChild.textContent = "◉";
+      });
+    });
+
+    document.querySelectorAll(".filter-pill").forEach(pill => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll(".filter-pill").forEach(p => p.classList.remove("active"));
+        pill.classList.add("active");
+        const f = pill.dataset.filter;
+        document.getElementById("notes-conflict").style.display = (f === "all" || f === "conflict") ? "block" : "none";
+        document.querySelectorAll(".notes-all").forEach(el => el.style.display = f === "all" ? "flex" : "none");
+        document.querySelectorAll(".notes-b").forEach(el => el.style.display = (f === "all" || f === "b") ? "flex" : "none");
+      });
+    });
+
+    const player = document.getElementById("playerView");
+    document.querySelectorAll(".open-player").forEach(b => b.addEventListener("click", () => player.classList.remove("hidden")));
+    document.getElementById("exitPlayerBtn").addEventListener("click", () => player.classList.add("hidden"));
+    const snippetBtn = document.getElementById("snippetBtn");
+    const snippetBox = document.getElementById("snippetBox");
+    snippetBtn.addEventListener("click", () => {
+      const hidden = snippetBox.classList.toggle("hidden");
+      snippetBtn.textContent = hidden ? "View Source Snippet ▾" : "View Source Snippet ▲";
+    });
+    document.querySelectorAll(".opt-card").forEach(o => o.addEventListener("click", () => {
+      document.querySelectorAll(".opt-card").forEach(x => x.classList.remove("selected"));
+      o.classList.add("selected");
+    }));
+
+    const byokSheet = document.getElementById("byokSheet");
+    const saveKeyBtn = document.getElementById("saveKeyBtn");
+    document.getElementById("openByokBtn").addEventListener("click", () => byokSheet.classList.add("open"));
+    document.getElementById("closeByokBtn").addEventListener("click", () => byokSheet.classList.remove("open"));
+    document.getElementById("saveNextBtn").addEventListener("click", () => byokSheet.classList.add("open"));
+    saveKeyBtn.addEventListener("click", () => {
+      const val = document.getElementById("apiKeyInput").value.trim();
+      if (!val) return;
+      localStorage.setItem("pariksha_byok_key", val);
+      saveKeyBtn.textContent = "Key saved ✓";
+    });
+  </script>
+</body>
+</html>
 
