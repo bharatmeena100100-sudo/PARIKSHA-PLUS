@@ -6,14 +6,27 @@ import { generateMockQuestions } from "./aiClient.js";
 import {
   getExamProfile,
   createTestSession,
+  goToQuestion,
   selectOption,
   clearResponse,
   toggleMarkForReview,
   tickSession,
   nextQuestion,
+  getPaletteStatus,
   buildAttemptAnalytics,
   formatHms
 } from "./testEngine.js";
+import {
+  watchAuthState,
+  loginEmail,
+  signupEmail,
+  loginWithGoogle,
+  logoutUser,
+  pullCloudSnapshot,
+  pushCloudSnapshot,
+  getFirebaseConfig,
+  saveFirebaseConfig
+} from "./firebaseSync.js";
 
 const I18N = {
   en: {
@@ -84,6 +97,7 @@ function initApp() {
   let activeNotesFilter = "all";
   let session = null;
   let timerId = null;
+  let currentUser = null;
 
   const router = initRouter((tab) => {
     cache.saveState({ activeTab: tab });
@@ -100,8 +114,39 @@ function initApp() {
   const byokSheet = document.getElementById("byokSheet");
   const apiKeyInput = document.getElementById("apiKeyInput");
   const saveKeyBtn = document.getElementById("saveKeyBtn");
+  const authSheet = document.getElementById("authSheet");
+  const authStatusText = document.getElementById("authStatusText");
+  const cloudSyncBadge = document.getElementById("cloudSyncBadge");
   const segButtons = document.querySelectorAll("#tab-home .seg-btn");
   const genTestBtn = document.getElementById("genTestBtn");
+
+  function updateAuthUi(user) {
+    currentUser = user || null;
+    if (authStatusText) {
+      authStatusText.textContent = currentUser
+        ? `Signed in: ${currentUser.email || currentUser.uid}`
+        : "Signed out (Local mode)";
+    }
+    if (cloudSyncBadge) {
+      cloudSyncBadge.textContent = currentUser
+        ? `Cloud Sync Active: ${currentUser.email || currentUser.uid}`
+        : "Cloud: Local only (Login to sync)";
+    }
+  }
+
+  async function syncCloudNow() {
+    if (!currentUser) return;
+    try {
+      await pushCloudSnapshot(currentUser.uid, {
+        prefs: { lang, theme, exam, mode, packSize },
+        customTests,
+        attempts: cache.getAttemptsHistory(),
+        mistakes: cache.getMistakeNotebook()
+      });
+    } catch (err) {
+      console.warn("Cloud sync failed:", err);
+    }
+  }
 
   function buildSessionForQuestions(questions, testId = null) {
     const profile = getExamProfile(exam);
@@ -288,15 +333,25 @@ function initApp() {
         </div>
         <div class="mode-card" style="display:block;cursor:default">
           <p class="mode-title">अभी कोई अटेम्प्ट सेव नहीं है</p>
-          <p class="mode-sub">टेस्ट सबमिट करने पर यहाँ लाइव स्कोर और टॉपिक एक्यूरेसी दिखेगी।</p>
+          <p class="mode-sub">टेस्ट सबमिट करने पर यहाँ लाइव स्कोर बार और टॉपिक एक्यूरेसी दिखेगी।</p>
         </div>`;
       return;
     }
 
     const avgAcc = (attempts.reduce((sum, a) => sum + Number(a.accuracy || 0), 0) / attempts.length).toFixed(1);
     const latest = attempts[0];
-    const topWeak = (latest.topicBreakdown || []).slice(0, 3);
+    const recentBars = attempts.slice(0, 6).reverse();
+    const maxScore = Math.max(1, ...recentBars.map((a) => Math.max(0, Number(a.score || 0))));
 
+    const barsHtml = recentBars
+      .map((a) => {
+        const s = Number(a.score || 0);
+        const pct = Math.max(8, Math.min(100, Math.round((Math.max(0, s) / maxScore) * 100)));
+        return `<div class="bar-col"><small>${escapeHtml(s)}</small><div class="bar-fill" style="height:${pct}%"></div></div>`;
+      })
+      .join("");
+
+    const topWeak = (latest.topicBreakdown || []).slice(0, 3);
     const topicsHtml = topWeak.length
       ? topWeak
           .map(
@@ -316,10 +371,34 @@ function initApp() {
         <div class="kpi-card"><div class="kpi-val">${mistakes.length}</div><div class="mode-sub">Mistakes</div></div>
       </div>
       <div class="mode-card" style="display:block;cursor:default">
+        <p class="mode-title">Score trend (last ${recentBars.length})</p>
+        <div class="bars-wrap">${barsHtml}</div>
+      </div>
+      <div class="mode-card" style="display:block;cursor:default">
         <p class="mode-title" style="margin-bottom:10px">Latest: ${escapeHtml(latest.title)} (Score ${escapeHtml(latest.score)})</p>
         <span class="badge-teal" style="margin-bottom:12px">Weakest Topic: ${escapeHtml(latest.weakestTopic || "General")}</span>
         ${topicsHtml}
       </div>`;
+  }
+
+  function renderPalette() {
+    const paletteEl = document.getElementById("questionPalette");
+    if (!paletteEl || !session?.questions?.length) return;
+    paletteEl.innerHTML = session.questions
+      .map((q, idx) => {
+        const status = getPaletteStatus(session, q.id);
+        const currentClass = idx === session.index ? " is-current" : "";
+        return `<button type="button" class="q-chip st-${status}${currentClass}" data-q-idx="${idx}">${idx + 1}</button>`;
+      })
+      .join("");
+
+    paletteEl.querySelectorAll("button[data-q-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetIdx = Number(btn.dataset.qIdx);
+        session = goToQuestion(session, targetIdx);
+        renderPlayerQuestion();
+      });
+    });
   }
 
   function renderPdfList() {
@@ -424,10 +503,15 @@ function initApp() {
       snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage || "")}</span><p class="mode-sub" style="margin-top:8px">${escapeHtml(q.snippet || "")}</p>${expText}`;
     }
 
+    const prevBtn = document.getElementById("prevQuestionBtn");
+    if (prevBtn) prevBtn.disabled = session.index <= 0;
+
     const saveNextBtn = document.getElementById("saveNextBtn");
     if (saveNextBtn) {
       saveNextBtn.textContent = session.index >= session.questions.length - 1 ? "Submit Test" : "Save & Next";
     }
+
+    renderPalette();
   }
 
   function stopPlayerTimer() {
@@ -495,6 +579,7 @@ function initApp() {
     customTests = [newTest, ...customTests].slice(0, 8);
     cache.saveState({ customTests });
     renderCustomTests();
+    await syncCloudNow();
 
     session = buildSessionForQuestions(res.questions, newTest.id);
     renderPlayerQuestion();
@@ -566,6 +651,12 @@ function initApp() {
     renderPlayerQuestion();
   });
 
+  document.getElementById("prevQuestionBtn")?.addEventListener("click", () => {
+    if (!session || session.index <= 0) return;
+    session = goToQuestion(session, session.index - 1);
+    renderPlayerQuestion();
+  });
+
   const snippetBtn = document.getElementById("snippetBtn");
   const snippetBox = document.getElementById("snippetBox");
   snippetBtn?.addEventListener("click", () => {
@@ -610,7 +701,7 @@ function initApp() {
     router.closePlayer();
   });
 
-  document.getElementById("saveNextBtn")?.addEventListener("click", () => {
+  document.getElementById("saveNextBtn")?.addEventListener("click", async () => {
     if (!session) return;
     if (session.index >= session.questions.length - 1) {
       const analytics = buildAttemptAnalytics(session);
@@ -634,6 +725,7 @@ function initApp() {
       cache.saveState({ customTests });
       renderCustomTests();
       renderProgressSummary();
+      await syncCloudNow();
       stopPlayerTimer();
       router.closePlayer();
       router.goTo("tests");
@@ -653,6 +745,95 @@ function initApp() {
     setTimeout(() => byokSheet?.classList.remove("open"), 500);
   });
   if (apiKeyInput && cache.getByokKey()) apiKeyInput.value = cache.getByokKey();
+
+  const cfgInput = document.getElementById("firebaseConfigInput");
+  if (cfgInput && getFirebaseConfig()) {
+    cfgInput.value = JSON.stringify(getFirebaseConfig(), null, 2);
+  }
+  document.getElementById("openAuthBtn")?.addEventListener("click", () => authSheet?.classList.add("open"));
+  document.getElementById("closeAuthBtn")?.addEventListener("click", () => authSheet?.classList.remove("open"));
+
+  document.getElementById("saveFirebaseCfgBtn")?.addEventListener("click", () => {
+    try {
+      const parsed = JSON.parse(cfgInput?.value || "");
+      if (!parsed.apiKey || !parsed.projectId) {
+        window.alert("Config में apiKey और projectId होना ज़रूरी है।");
+        return;
+      }
+      saveFirebaseConfig(parsed);
+      window.alert("Firebase config सेव हो गया। अब Login/Sign Up करें।");
+    } catch {
+      window.alert("Valid JSON पेस्ट करें।");
+    }
+  });
+
+  document.getElementById("loginBtn")?.addEventListener("click", async () => {
+    const email = document.getElementById("authEmailInput")?.value?.trim();
+    const pass = document.getElementById("authPassInput")?.value || "";
+    try {
+      const user = await loginEmail(email, pass);
+      updateAuthUi(user);
+      const snap = await pullCloudSnapshot(user.uid);
+      if (snap?.customTests) {
+        customTests = snap.customTests;
+        cache.saveState({ customTests });
+      }
+      if (Array.isArray(snap?.attempts)) {
+        localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
+      }
+      if (Array.isArray(snap?.mistakes)) {
+        localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
+      }
+      renderCustomTests();
+      renderProgressSummary();
+      authSheet?.classList.remove("open");
+    } catch (err) {
+      window.alert(err.message || "Login failed");
+    }
+  });
+
+  document.getElementById("signupBtn")?.addEventListener("click", async () => {
+    const email = document.getElementById("authEmailInput")?.value?.trim();
+    const pass = document.getElementById("authPassInput")?.value || "";
+    try {
+      const user = await signupEmail(email, pass);
+      updateAuthUi(user);
+      await syncCloudNow();
+      authSheet?.classList.remove("open");
+    } catch (err) {
+      window.alert(err.message || "Sign up failed");
+    }
+  });
+
+  document.getElementById("googleLoginBtn")?.addEventListener("click", async () => {
+    try {
+      const user = await loginWithGoogle();
+      updateAuthUi(user);
+      const snap = await pullCloudSnapshot(user.uid);
+      if (snap?.customTests) {
+        customTests = snap.customTests;
+        cache.saveState({ customTests });
+      }
+      if (Array.isArray(snap?.attempts)) {
+        localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
+      }
+      if (Array.isArray(snap?.mistakes)) {
+        localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
+      }
+      renderCustomTests();
+      renderProgressSummary();
+      authSheet?.classList.remove("open");
+    } catch (err) {
+      window.alert(err.message || "Google login failed");
+    }
+  });
+
+  document.getElementById("logoutBtn")?.addEventListener("click", async () => {
+    await logoutUser();
+    updateAuthUi(null);
+  });
+
+  watchAuthState((user) => updateAuthUi(user));
 
   applyTheme(theme);
   applyLang(lang);
