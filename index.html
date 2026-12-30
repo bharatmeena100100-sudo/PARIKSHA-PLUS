@@ -52,7 +52,7 @@
     .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
     .brand { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
     .brand span { color: var(--teal); font-weight: 700; }
-    .top-actions { display: flex; gap: 8px; }
+    .top-actions { display: flex; gap: 8px; align-items: center; }
     .pill-btn {
       border: 1px solid var(--border);
       background: var(--surface);
@@ -62,6 +62,11 @@
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
+    }
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 12px;
+      border: 1.5px solid var(--border); background: var(--surface); color: var(--text);
+      font-size: 17px; font-weight: 700; cursor: pointer; display: grid; place-items: center;
     }
     .pill-btn.is-active {
       border-color: var(--indigo);
@@ -121,11 +126,11 @@
     }
     .btn-primary {
       width: 100%; background: var(--primary); color: var(--primary-ink, #fff); border: none;
-      border-radius: 14px; padding: 15px; font-size: 17px; font-weight: 700; cursor: pointer; margin-bottom: 10px;
+      border-radius: 14px; padding: 15px; font-size: 16px; font-weight: 700; cursor: pointer; margin-bottom: 10px;
     }
     .btn-outline {
       width: 100%; background: var(--surface); color: var(--primary); border: 1.5px solid var(--primary);
-      border-radius: 14px; padding: 14px; font-size: 16px; font-weight: 700; cursor: pointer;
+      border-radius: 14px; padding: 14px; font-size: 15px; font-weight: 700; cursor: pointer;
     }
     .filter-row { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0; }
     .filter-pill {
@@ -156,18 +161,24 @@
     .topic-fill { height: 100%; background: var(--teal); }
     .opt-card {
       background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px;
-      padding: 14px 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; font-size: 18px; font-weight: 600; cursor: pointer;
+      padding: 14px 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; font-size: 17px; font-weight: 600; cursor: pointer;
     }
     .opt-card.selected { border-color: var(--primary); border-width: 2px; background: var(--surface-muted); }
     .opt-letter {
       width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center;
-      background: var(--surface-muted); color: var(--text); font-size: 15px; font-weight: 700;
+      background: var(--surface-muted); color: var(--text); font-size: 15px; font-weight: 700; flex-shrink: 0;
     }
     .opt-card.selected .opt-letter { background: var(--primary); color: var(--primary-ink, #fff); }
 
-    .chip-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    /* Top Palette Drawer (hidden until icon tap) */
+    .palette-drawer {
+      position: sticky; top: 0; z-index: 38;
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: 18px;
+      padding: 14px; margin-bottom: 12px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+    }
+    .chip-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px; }
     .q-chip {
-      position: relative; border: 1.5px solid var(--border); background: var(--surface);
+      border: 1.5px solid var(--border); background: var(--bg);
       color: var(--text); border-radius: 12px; padding: 10px 0; font-weight: 700; cursor: pointer;
     }
     .q-chip.st-answered { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
@@ -178,7 +189,7 @@
 
     .sheet-backdrop {
       position: fixed; inset: 0; background: rgba(8, 13, 34, 0.55);
-      display: none; align-items: flex-end; justify-content: center; z-index: 40;
+      display: none; align-items: flex-end; justify-content: center; z-index: 50;
     }
     .sheet-backdrop.open { display: flex; }
     .sheet { width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; background: var(--surface); border-radius: 24px 24px 0 0; padding: 20px; }
@@ -186,6 +197,7 @@
       width: 100%; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--border);
       font-size: 15px; margin: 8px 0; background: var(--bg); color: var(--text);
     }
+    .check-row { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0; font-size: 14px; color: var(--muted); }
     .bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border);
       display: flex; justify-content: center; z-index: 30;
@@ -283,17 +295,28 @@
     </section>
   </div>
 
-  <!-- EXAM RUNNER -->
+  <!-- CBT EXAM RUNNER (Palette closed by default, opened via top icon) -->
   <section id="playerView" class="app-shell hidden" style="position:fixed;inset:0;background:var(--bg);z-index:35;overflow:auto">
     <div class="topbar">
       <div>
-        <strong style="font-size:22px">Q.1/1</strong><br />
-        <span class="badge-teal">+1 / -0.25</span>
+        <strong style="font-size:20px">Q.1/1</strong><br />
+        <span class="badge-teal" id="markingBadge">+1 / -0.25</span>
       </div>
-      <div style="text-align:right">
-        <span class="pill-btn" id="countdownPill">⏳ 00:15:00</span><br />
-        <small class="mode-sub" id="questionTimerText">This question: 00:00</small>
+      <div class="top-actions">
+        <div style="text-align:right">
+          <span class="pill-btn" id="countdownPill">⏳ 00:15:00</span><br />
+          <small class="mode-sub" id="questionTimerText">This Q: 00:00</small>
+        </div>
+        <button class="icon-btn" id="paletteToggleBtn" title="Question Palette" type="button">⋮</button>
       </div>
+    </div>
+
+    <div id="paletteDrawer" class="palette-drawer hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong id="paletteTitle">Questions</strong>
+        <button class="pill-btn" id="closePaletteBtn" type="button">Close</button>
+      </div>
+      <div id="questionPalette" class="chip-grid"></div>
     </div>
 
     <div class="mode-card" style="background:var(--surface);cursor:default">
@@ -306,27 +329,37 @@
     <div class="opt-card"><span class="opt-letter">D</span></div>
 
     <div class="seg-row">
-      <button class="btn-outline" id="markReviewBtn" style="padding:12px;font-size:15px" type="button">Mark for Review</button>
-      <button class="btn-outline" id="clearRespBtn" style="padding:12px;font-size:15px" type="button">Clear</button>
+      <button class="btn-outline" id="markReviewBtn" style="padding:12px;font-size:14px" type="button">Mark for Review & Next</button>
+      <button class="btn-outline" id="clearRespBtn" style="padding:12px;font-size:14px" type="button">Clear Response</button>
     </div>
 
     <button class="pill-btn" id="snippetBtn" style="width:100%;border-radius:14px;padding:12px" type="button">Source Snippet</button>
     <div id="snippetBox" class="mode-card hidden" style="margin-top:10px;cursor:default"></div>
 
-    <button class="pill-btn" id="toggleMapBtn" style="width:100%;margin-top:10px;border-radius:14px;padding:12px" type="button">
-      Question Map
-    </button>
-    <div id="questionMapCard" class="mode-card hidden" style="display:block;cursor:default;margin-top:8px">
-      <div id="questionPalette" class="chip-grid"></div>
-    </div>
-
     <div class="seg-row" style="margin-top:12px">
       <button class="btn-outline" id="prevQuestionBtn" style="padding:13px;font-size:15px" type="button">Previous</button>
       <button class="btn-primary" id="saveNextBtn" style="margin:0" type="button">Save & Next</button>
     </div>
-    <button class="pill-btn" id="exitPlayerBtn" style="width:100%;border-radius:14px;padding:12px;margin-top:6px" type="button">Exit Test</button>
+    <button class="pill-btn" id="exitPlayerBtn" style="width:100%;border-radius:14px;padding:12px;margin-top:6px" type="button">Exit Exam</button>
   </section>
 
+  <!-- PRE-EXAM INSTRUCTIONS MODAL (CBT Style) -->
+  <div class="sheet-backdrop" id="preExamSheet">
+    <div class="sheet">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h2 style="margin:0" id="preExamTitle">Exam Instructions</h2>
+        <button class="pill-btn" id="closePreExamBtn" type="button">✕</button>
+      </div>
+      <div id="preExamDetails" style="margin-top:12px"></div>
+      <label class="check-row">
+        <input type="checkbox" id="preExamAgreeCheck" style="width:auto;margin:2px 0 0" />
+        <span>मैंने सभी निर्देश पढ़ लिए हैं। समय शुरू होने के बाद काउंटडाउन अपने-आप चलेगा।</span>
+      </label>
+      <button class="btn-primary" id="beginExamBtn" type="button">Begin Exam</button>
+    </div>
+  </div>
+
+  <!-- BYOK SHEET -->
   <div class="sheet-backdrop" id="byokSheet">
     <div class="sheet">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -340,6 +373,7 @@
     </div>
   </div>
 
+  <!-- AUTH & FIREBASE CONFIG SHEET -->
   <div class="sheet-backdrop" id="authSheet">
     <div class="sheet">
       <div style="display:flex;justify-content:space-between;align-items:center">
@@ -361,6 +395,7 @@
     </div>
   </div>
 
+  <!-- BOTTOM NAV -->
   <nav class="bottom-nav">
     <div class="bottom-nav-inner">
       <button class="nav-btn active" data-tab="home" type="button">⌂<br /><span data-i18n="navHome">Home</span></button>
