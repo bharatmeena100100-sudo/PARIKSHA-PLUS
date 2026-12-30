@@ -9,6 +9,30 @@ export function createInitialPdfState() {
   return [];
 }
 
+export function detectFileKind(file) {
+  const name = (file?.name || "").toLowerCase();
+  const mime = (file?.type || "").toLowerCase();
+
+  if (mime.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/.test(name)) {
+    return { kind: "image", label: "Image file", status: "Image file — text not available" };
+  }
+  if (mime.includes("html") || /\.(html?|xhtml)$/.test(name)) {
+    return { kind: "html", label: "HTML file", status: "HTML file — text not available" };
+  }
+  if (mime.includes("pdf") || name.endsWith(".pdf")) {
+    return { kind: "pdf", label: "PDF file", status: "PDF uploaded" };
+  }
+  if (mime.startsWith("text/") || /\.(txt|md|csv|json|log)$/.test(name)) {
+    return { kind: "text", label: "Text file", status: "Text file ready" };
+  }
+  const ext = name.includes(".") ? name.split(".").pop().toUpperCase() : "Unknown";
+  return {
+    kind: "other",
+    label: `${ext} file`,
+    status: `${ext} file — text not available`
+  };
+}
+
 export function parsePageRange(rangeStr, totalPages) {
   const matches = String(rangeStr || "").match(/\d+/g);
   if (!matches || matches.length === 0) {
@@ -46,23 +70,50 @@ export async function addPdfFile(pdfs, file) {
 
   const cleanName = file.name.replace(/\s+/g, "_");
   const nextIndex = pdfs.length + 1;
-  const defaultRange = "Pages 1–20";
+  const info = detectFileKind(file);
 
   let totalPages = 1;
+  let range = "N/A";
   let extractedPages = [];
-  try {
-    const parsed = await extractPdfPagesText(file, defaultRange);
-    totalPages = parsed.totalPages;
-    extractedPages = parsed.pages;
-  } catch {
-    extractedPages = [];
+  let statusText = info.status;
+
+  if (info.kind === "pdf") {
+    range = "Pages 1–20";
+    try {
+      const parsed = await extractPdfPagesText(file, range);
+      totalPages = parsed.totalPages;
+      extractedPages = parsed.pages;
+      range = `Pages 1–${Math.min(totalPages, 20)}`;
+      statusText =
+        extractedPages.length > 0
+          ? `${extractedPages.length}p text ready`
+          : "Scanned/image PDF — text not available";
+    } catch {
+      extractedPages = [];
+      statusText = "PDF unreadable — text not available";
+    }
+  } else if (info.kind === "text") {
+    try {
+      const raw = (await file.text()).replace(/\s+/g, " ").trim();
+      if (raw) {
+        extractedPages = [{ page: 1, text: raw }];
+        statusText = "text ready";
+      } else {
+        statusText = "Empty text file — text not available";
+      }
+    } catch {
+      statusText = "Text file — text not available";
+    }
   }
 
   const item = {
     id: `pdf_${Date.now()}_${nextIndex}`,
     name: cleanName,
+    kind: info.kind,
+    kindLabel: info.label,
+    statusText,
     pages: totalPages,
-    range: `Pages 1–${Math.min(totalPages, 20)}`,
+    range,
     sourceLabel: `PDF ${String.fromCharCode(64 + nextIndex)}`,
     file,
     extractedPages
@@ -85,18 +136,25 @@ export async function updatePdfRange(pdfs, id, rangeText) {
       out.push(item);
       continue;
     }
+    if (item.kind !== "pdf" || !item.file) {
+      out.push({ ...item, range: trimmed });
+      continue;
+    }
     let pages = item.pages || 1;
     let extractedPages = item.extractedPages || [];
-    if (item.file) {
-      try {
-        const parsed = await extractPdfPagesText(item.file, trimmed);
-        pages = parsed.totalPages;
-        extractedPages = parsed.pages;
-      } catch {
-        // keep existing extractedPages
-      }
+    let statusText = item.statusText;
+    try {
+      const parsed = await extractPdfPagesText(item.file, trimmed);
+      pages = parsed.totalPages;
+      extractedPages = parsed.pages;
+      statusText =
+        extractedPages.length > 0
+          ? `${extractedPages.length}p text ready`
+          : "Scanned/image PDF — text not available";
+    } catch {
+      statusText = "PDF unreadable — text not available";
     }
-    out.push({ ...item, range: trimmed, pages, extractedPages });
+    out.push({ ...item, range: trimmed, pages, extractedPages, statusText });
   }
   return out;
 }
