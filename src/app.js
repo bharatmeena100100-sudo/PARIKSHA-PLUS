@@ -1,6 +1,7 @@
 import { cache } from "./cache.js";
 import { initRouter } from "./router.js";
 import { MAX_PDFS, createInitialPdfState, addPdfFile, removePdfById, updatePdfRange } from "./pdfEngine.js";
+import { mergeExtractedPages, detectConflicts } from "./mergeEngine.js";
 import { generateMockQuestions } from "./aiClient.js";
 import { createTestSession, selectOption, nextQuestion, calculateScore, formatHms } from "./testEngine.js";
 
@@ -39,6 +40,25 @@ const I18N = {
   }
 };
 
+const SAMPLE_QUESTIONS = [
+  {
+    id: "sample_1",
+    number: "Q.14/120",
+    marking: "+1 / -0.25",
+    question:
+      "As per IS 800:2007, the maximum effective slenderness ratio of a compression member carrying dead and imposed loads is:",
+    options: [
+      { key: "A", text: "180" },
+      { key: "B", text: "250" },
+      { key: "C", text: "350" },
+      { key: "D", text: "400" }
+    ],
+    answer: "A",
+    sourcePage: "PDF A p.52",
+    snippet: "IS 800 Table 3: compression member under dead and imposed loads, KL/r limit 180."
+  }
+];
+
 function sanitizePdfs(pdfs) {
   return pdfs.map(({ file, extractedPages, ...rest }) => ({
     ...rest,
@@ -49,7 +69,12 @@ function sanitizePdfs(pdfs) {
 function initApp() {
   const saved = cache.getState();
   let pdfs = Array.isArray(saved.pdfs)
-    ? saved.pdfs.map((p) => ({ ...p, file: null, extractedPages: [] }))
+    ? saved.pdfs.map((p) => ({
+        ...p,
+        file: null,
+        extractedPages: [],
+        statusText: p.kind === "pdf" || p.kind === "text" ? "Re-upload file to extract text" : p.statusText
+      }))
     : createInitialPdfState();
   let customTests = Array.isArray(saved.customTests) ? saved.customTests : [];
   let lang = cache.getLang();
@@ -57,6 +82,7 @@ function initApp() {
   let exam = cache.getExam();
   let mode = saved.mode || "strict";
   let packSize = saved.packSize || "chapter";
+  let activeNotesFilter = "all";
   let session = null;
   let timerId = null;
 
@@ -119,6 +145,69 @@ function initApp() {
     });
   }
 
+  function renderNotesSummary() {
+    const notesTab = document.getElementById("tab-notes");
+    if (!notesTab) return;
+    const summaryEl = notesTab.querySelector(".mode-sub");
+    const { merged, totalChunks, duplicatesRemoved, dedupeRatio } = mergeExtractedPages(pdfs);
+    const conflicts = detectConflicts(merged);
+
+    if (summaryEl) {
+      summaryEl.textContent = totalChunks
+        ? `${pdfs.length} files • ${merged.length} unique chunks • ${dedupeRatio}% duplicates removed (${duplicatesRemoved}) • ${conflicts.length} conflicts`
+        : "2 PDFs • 38% Duplicates Removed (upload files to compute live merge)";
+    }
+
+    let dynamicBox = document.getElementById("liveMergedBox");
+    if (!dynamicBox) {
+      dynamicBox = document.createElement("div");
+      dynamicBox.id = "liveMergedBox";
+      const segRow = notesTab.querySelector(".seg-row");
+      segRow?.insertAdjacentElement("beforebegin", dynamicBox);
+    }
+
+    if (!merged.length) {
+      dynamicBox.innerHTML = "";
+    } else {
+      const filtered = merged.filter((m) => {
+        if (activeNotesFilter === "b") return m.sourceLabel === "PDF B";
+        return true;
+      });
+      dynamicBox.innerHTML = filtered
+        .slice(0, 8)
+        .map(
+          (m) => `
+          <div class="mode-card" style="cursor:default">
+            <div>
+              <p class="mode-title">${m.text.slice(0, 180)}${m.text.length > 180 ? "…" : ""}</p>
+              <span class="badge-teal">Source: ${m.sourceLabel} (${m.fileName}) p.${m.page}</span>
+            </div>
+          </div>`
+        )
+        .join("");
+    }
+
+    const conflictCard = document.getElementById("notes-conflict");
+    const staticAll = notesTab.querySelectorAll(".notes-all");
+    const staticB = notesTab.querySelectorAll(".notes-b");
+
+    const showConflict = activeNotesFilter === "all" || activeNotesFilter === "conflict";
+    if (conflictCard) conflictCard.classList.toggle("hidden", !showConflict);
+
+    staticAll.forEach((el) => {
+      el.classList.toggle("hidden", activeNotesFilter === "conflict");
+    });
+    staticB.forEach((el) => {
+      el.classList.toggle("hidden", activeNotesFilter === "conflict");
+    });
+    if (activeNotesFilter === "b") {
+      staticAll.forEach((el) => {
+        const isOnlyA = !el.classList.contains("notes-b");
+        if (isOnlyA) el.classList.add("hidden");
+      });
+    }
+  }
+
   function renderCustomTests() {
     const testsTab = document.getElementById("tab-tests");
     if (!testsTab) return;
@@ -167,7 +256,7 @@ function initApp() {
           ? p.statusText
           : p.file
             ? `${count}p text ready`
-            : "re-upload PDF to read text";
+            : "Re-upload PDF to extract text";
         return `
           <div class="pdf-item" data-id="${p.id}">
             <div>
@@ -199,6 +288,7 @@ function initApp() {
         pdfs = res.pdfs;
         cache.saveState({ pdfs: sanitizePdfs(pdfs) });
         renderPdfList();
+        renderNotesSummary();
       }
     });
 
@@ -208,6 +298,7 @@ function initApp() {
         pdfs = removePdfById(pdfs, id);
         cache.saveState({ pdfs: sanitizePdfs(pdfs) });
         renderPdfList();
+        renderNotesSummary();
       });
     });
 
@@ -220,6 +311,7 @@ function initApp() {
         pdfs = await updatePdfRange(pdfs, id, nextRange);
         cache.saveState({ pdfs: sanitizePdfs(pdfs) });
         renderPdfList();
+        renderNotesSummary();
       });
     });
   }
@@ -282,7 +374,7 @@ function initApp() {
 
     const hasText = pdfs.some((p) => Array.isArray(p.extractedPages) && p.extractedPages.length > 0);
     if (!hasText) {
-      window.alert("कृपया पहले PDF अपलोड करें (जिसमें टेक्स्ट निकल सके)।");
+      window.alert("कृपया पहले PDF/Text फ़ाइल अपलोड करें (पेज रीलोड के बाद PDF दोबारा चुननी होती है)।");
       return;
     }
 
@@ -348,6 +440,27 @@ function initApp() {
     btn.addEventListener("click", () => applyPackSize(idx === 1 ? "mock" : "chapter"));
   });
 
+  document.querySelectorAll("#tab-notes .filter-pill[data-filter]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      activeNotesFilter = pill.dataset.filter || "all";
+      document.querySelectorAll("#tab-notes .filter-pill[data-filter]").forEach((p) => {
+        p.classList.toggle("active", p === pill);
+      });
+      renderNotesSummary();
+    });
+  });
+
+  document.querySelectorAll(".open-player").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pool = customTests[0]?.questions?.length ? customTests[0].questions : SAMPLE_QUESTIONS;
+      session = createTestSession(pool);
+      session.activeTestId = customTests[0]?.id || null;
+      renderPlayerQuestion();
+      startPlayerTimer();
+      router.openPlayer();
+    });
+  });
+
   document.querySelectorAll(".opt-card").forEach((opt, idx) => {
     opt.addEventListener("click", () => {
       if (!session) return;
@@ -369,7 +482,10 @@ function initApp() {
     snippetBtn.textContent = hidden ? "View Source Snippet ▾" : "View Source Snippet ▲";
   });
 
-  document.getElementById("smartMergeBtn")?.addEventListener("click", () => router.goTo("notes"));
+  document.getElementById("smartMergeBtn")?.addEventListener("click", () => {
+    renderNotesSummary();
+    router.goTo("notes");
+  });
   genTestBtn?.addEventListener("click", startTestFlow);
   document.getElementById("createMockBtn")?.addEventListener("click", startTestFlow);
 
@@ -413,9 +529,9 @@ function initApp() {
   applyMode(mode);
   applyPackSize(packSize);
   renderPdfList();
+  renderNotesSummary();
   renderCustomTests();
   router.goTo(saved.activeTab || "home");
 }
 
 document.addEventListener("DOMContentLoaded", initApp);
-```[cite: 11, 12]
