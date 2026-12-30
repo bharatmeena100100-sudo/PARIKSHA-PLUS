@@ -3,8 +3,8 @@ export function createTestSession(questions, marking = { correct: 1, wrong: -0.2
     questions,
     index: 0,
     answers: {},
-    elapsedSec: 4122, // 01:08:42 preview default
-    questionSec: 38,
+    elapsedSec: 0,
+    questionSec: 0,
     marking
   };
 }
@@ -44,9 +44,9 @@ export function calculateScore(session) {
 }
 
 export function formatHms(totalSec) {
-  const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
-  const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
-  const s = String(totalSec % 60).padStart(2, "0");
+  const safeSec = Math.max(0, Math.floor(Number(totalSec) || 0));
+  const h = String(Math.floor(safeSec / 3600)).padStart(2, "0");
+  const m = String(Math.floor((safeSec % 3600) / 60)).padStart(2, "0");
+  const s = String(safeSec % 60).padStart(2, "0");
   return `${h}:${m}:${s}`;
 }
-
