@@ -24,6 +24,41 @@ function safeWriteJson(key, value) {
   }
 }
 
+export const cache = {
+  get(key, fallback = null) {
+    return safeReadJson(key, fallback);
+  },
+  set(key, value) {
+    return safeWriteJson(key, value);
+  },
+  remove(key) {
+    try {
+      localStorage.removeItem(key);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  getAttemptsHistory() {
+    return getAttemptsHistory();
+  },
+  saveAttemptRecord(record) {
+    return saveAttemptRecord(record);
+  },
+  getMistakeNotebook() {
+    return getMistakeNotebook();
+  },
+  upsertMistakesFromSession(session, analytics, testMeta = {}) {
+    return upsertMistakesFromSession(session, analytics, testMeta);
+  },
+  clearMistakeEntry(questionId) {
+    return clearMistakeEntry(questionId);
+  },
+  exportAppBackup() {
+    return exportAppBackup();
+  }
+};
+
 export function getAttemptsHistory() {
   const list = safeReadJson(STORAGE_KEYS.attempts, []);
   return Array.isArray(list) ? list : [];
@@ -120,26 +155,3 @@ export function exportAppBackup() {
     mistakes: getMistakeNotebook()
   };
 }
-
-export const cache = {
-  get(key, fallback = null) {
-    return safeReadJson(key, fallback);
-  },
-  set(key, value) {
-    return safeWriteJson(key, value);
-  },
-  remove(key) {
-    try {
-      localStorage.removeItem(key);
-      return true;
-    } catch {
-      return false;
-    }
-  },
-  getAttemptsHistory,
-  saveAttemptRecord,
-  getMistakeNotebook,
-  upsertMistakesFromSession,
-  clearMistakeEntry,
-  exportAppBackup
-};
