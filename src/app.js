@@ -40,24 +40,13 @@ const I18N = {
   }
 };
 
-const SAMPLE_QUESTIONS = [
-  {
-    id: "sample_1",
-    number: "Q.14/120",
-    marking: "+1 / -0.25",
-    question:
-      "As per IS 800:2007, the maximum effective slenderness ratio of a compression member carrying dead and imposed loads is:",
-    options: [
-      { key: "A", text: "180" },
-      { key: "B", text: "250" },
-      { key: "C", text: "350" },
-      { key: "D", text: "400" }
-    ],
-    answer: "A",
-    sourcePage: "PDF A p.52",
-    snippet: "IS 800 Table 3: compression member under dead and imposed loads, KL/r limit 180."
-  }
-];
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function sanitizePdfs(pdfs) {
   return pdfs.map(({ file, extractedPages, ...rest }) => ({
@@ -86,7 +75,12 @@ function initApp() {
   let session = null;
   let timerId = null;
 
-  const router = initRouter((tab) => cache.saveState({ activeTab: tab }));
+  const router = initRouter((tab) => {
+    cache.saveState({ activeTab: tab });
+    if (tab === "notes") renderNotesSummary();
+    if (tab === "tests") renderCustomTests();
+    if (tab === "progress") renderProgressSummary();
+  });
 
   const themeBtn = document.getElementById("themeToggle");
   const langBtn = document.getElementById("langToggle");
@@ -149,74 +143,64 @@ function initApp() {
     const notesTab = document.getElementById("tab-notes");
     if (!notesTab) return;
     const summaryEl = notesTab.querySelector(".mode-sub");
+    const barEl = document.getElementById("mergeProgressBar");
+    const conflictCard = document.getElementById("notes-conflict");
+    const dynamicBox = document.getElementById("liveMergedBox");
+
     const { merged, totalChunks, duplicatesRemoved, dedupeRatio } = mergeExtractedPages(pdfs);
     const conflicts = detectConflicts(merged);
 
     if (summaryEl) {
       summaryEl.textContent = totalChunks
         ? `${pdfs.length} files • ${merged.length} unique chunks • ${dedupeRatio}% duplicates removed (${duplicatesRemoved}) • ${conflicts.length} conflicts`
-        : "2 PDFs • 38% Duplicates Removed (upload files to compute live merge)";
+        : "0 PDFs • No merged data yet";
+    }
+    if (barEl) barEl.style.width = totalChunks ? `${Math.max(5, 100 - dedupeRatio)}%` : "0%";
+
+    if (conflictCard) {
+      const showConflict = (activeNotesFilter === "all" || activeNotesFilter === "conflict") && conflicts.length > 0;
+      conflictCard.classList.toggle("hidden", !showConflict);
+      conflictCard.innerHTML = showConflict
+        ? conflicts
+            .map(
+              (c) => `
+              <strong>⚠ ${escapeHtml(c.topic)}</strong>
+              <div class="conflict-grid">
+                <div class="conflict-box"><strong>${escapeHtml(c.left.value)}</strong><br /><small>${escapeHtml(c.left.source)}</small></div>
+                <div class="conflict-box alt"><strong>${escapeHtml(c.right.value)}</strong><br /><small>${escapeHtml(c.right.source)}</small></div>
+              </div>`
+            )
+            .join("")
+        : "";
     }
 
-    let dynamicBox = document.getElementById("liveMergedBox");
-    if (!dynamicBox) {
-      dynamicBox = document.createElement("div");
-      dynamicBox.id = "liveMergedBox";
-      const segRow = notesTab.querySelector(".seg-row");
-      segRow?.insertAdjacentElement("beforebegin", dynamicBox);
-    }
-
-    if (!merged.length) {
+    if (!dynamicBox) return;
+    if (activeNotesFilter === "conflict") {
       dynamicBox.innerHTML = "";
-    } else {
-      const filtered = merged.filter((m) => {
-        if (activeNotesFilter === "b") return m.sourceLabel === "PDF B";
-        return true;
-      });
-      dynamicBox.innerHTML = filtered
-        .slice(0, 8)
-        .map(
-          (m) => `
-          <div class="mode-card" style="cursor:default">
-            <div>
-              <p class="mode-title">${m.text.slice(0, 180)}${m.text.length > 180 ? "…" : ""}</p>
-              <span class="badge-teal">Source: ${m.sourceLabel} (${m.fileName}) p.${m.page}</span>
-            </div>
-          </div>`
-        )
-        .join("");
+      return;
     }
-
-    const conflictCard = document.getElementById("notes-conflict");
-    const staticAll = notesTab.querySelectorAll(".notes-all");
-    const staticB = notesTab.querySelectorAll(".notes-b");
-
-    const showConflict = activeNotesFilter === "all" || activeNotesFilter === "conflict";
-    if (conflictCard) conflictCard.classList.toggle("hidden", !showConflict);
-
-    staticAll.forEach((el) => {
-      el.classList.toggle("hidden", activeNotesFilter === "conflict");
-    });
-    staticB.forEach((el) => {
-      el.classList.toggle("hidden", activeNotesFilter === "conflict");
-    });
-    if (activeNotesFilter === "b") {
-      staticAll.forEach((el) => {
-        const isOnlyA = !el.classList.contains("notes-b");
-        if (isOnlyA) el.classList.add("hidden");
-      });
+    if (!merged.length) {
+      dynamicBox.innerHTML = `<div class="mode-card" style="cursor:default"><div><p class="mode-title">No merged notes yet</p><p class="mode-sub">Home टैब से PDF या Text फ़ाइल अपलोड करें।</p></div></div>`;
+      return;
     }
+    const filtered = merged.filter((m) => (activeNotesFilter === "b" ? m.sourceLabel === "PDF B" : true));
+    dynamicBox.innerHTML = filtered
+      .slice(0, 12)
+      .map(
+        (m) => `
+        <div class="mode-card" style="cursor:default">
+          <div>
+            <p class="mode-title">${escapeHtml(m.text.slice(0, 180))}${m.text.length > 180 ? "…" : ""}</p>
+            <span class="badge-teal">Source: ${escapeHtml(m.sourceLabel)} (${escapeHtml(m.fileName)}) p.${escapeHtml(m.page)}</span>
+          </div>
+        </div>`
+      )
+      .join("");
   }
 
   function renderCustomTests() {
-    const testsTab = document.getElementById("tab-tests");
-    if (!testsTab) return;
-    let list = document.getElementById("generatedTestsList");
-    if (!list) {
-      list = document.createElement("div");
-      list.id = "generatedTestsList";
-      testsTab.querySelector(".mode-sub")?.insertAdjacentElement("afterend", list);
-    }
+    const list = document.getElementById("generatedTestsList");
+    if (!list) return;
     if (!customTests.length) {
       list.innerHTML = `<p class="mode-sub">अभी कोई टेस्ट नहीं बना है। PDF अपलोड करके Generate Test दबाएँ।</p>`;
       return;
@@ -224,8 +208,8 @@ function initApp() {
     list.innerHTML = customTests
       .map(
         (t) => `
-        <div class="test-card" data-test-id="${t.id}">
-          <div><strong>${t.title}</strong><br /><span class="mode-sub">${t.totalLabel} • ${t.status}</span></div>
+        <div class="test-card" data-test-id="${escapeHtml(t.id)}">
+          <div><strong>${escapeHtml(t.title)}</strong><br /><span class="mode-sub">${escapeHtml(t.totalLabel)} • ${escapeHtml(t.status)}</span></div>
           <button class="test-cta start-custom-test" type="button">Start</button>
         </div>`
       )
@@ -235,7 +219,7 @@ function initApp() {
       btn.addEventListener("click", () => {
         const id = btn.closest(".test-card")?.dataset.testId;
         const found = customTests.find((t) => t.id === id);
-        if (!found) return;
+        if (!found || !Array.isArray(found.questions) || !found.questions.length) return;
         session = createTestSession(found.questions);
         session.activeTestId = found.id;
         renderPlayerQuestion();
@@ -243,6 +227,38 @@ function initApp() {
         router.openPlayer();
       });
     });
+  }
+
+  function renderProgressSummary() {
+    const box = document.getElementById("liveProgressBox");
+    const sub = document.querySelector("#tab-progress .mode-sub");
+    if (!box) return;
+    const completed = customTests.filter((t) => typeof t.status === "string" && t.status.startsWith("Score "));
+    if (sub) {
+      sub.textContent = completed.length ? `${completed.length} completed tests` : "No attempts recorded yet";
+    }
+    if (!completed.length) {
+      box.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card"><div class="kpi-val">0</div><div class="mode-sub">Tests</div></div>
+          <div class="kpi-card"><div class="kpi-val">0%</div><div class="mode-sub">Accuracy</div></div>
+          <div class="kpi-card"><div class="kpi-val">0</div><div class="mode-sub">Questions</div></div>
+        </div>
+        <div class="mode-card" style="display:block;cursor:default">
+          <p class="mode-title">अभी कोई अटेम्प्ट नहीं है</p>
+          <p class="mode-sub">टेस्ट पूरा करने पर यहाँ स्कोर दिखेगा।</p>
+        </div>`;
+      return;
+    }
+    const totalQ = completed.reduce((sum, t) => sum + (Array.isArray(t.questions) ? t.questions.length : 0), 0);
+    const scores = completed.map((t) => Number(String(t.status).replace("Score ", "")) || 0);
+    const avg = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1);
+    box.innerHTML = `
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-val">${completed.length}</div><div class="mode-sub">Tests</div></div>
+        <div class="kpi-card"><div class="kpi-val">${avg}</div><div class="mode-sub">Avg Score</div></div>
+        <div class="kpi-card"><div class="kpi-val">${totalQ}</div><div class="mode-sub">Questions</div></div>
+      </div>`;
   }
 
   function renderPdfList() {
@@ -258,11 +274,11 @@ function initApp() {
             ? `${count}p text ready`
             : "Re-upload PDF to extract text";
         return `
-          <div class="pdf-item" data-id="${p.id}">
+          <div class="pdf-item" data-id="${escapeHtml(p.id)}">
             <div>
-              <strong>${p.name} (${p.pages}p)</strong><br />
-              <span class="badge-teal pdf-range-btn">${p.range}</span>
-              <small class="mode-sub" style="display:block;margin-top:4px">${status}</small>
+              <strong>${escapeHtml(p.name)} (${escapeHtml(p.pages)}p)</strong><br />
+              <span class="badge-teal pdf-range-btn">${escapeHtml(p.range)}</span>
+              <small class="mode-sub" style="display:block;margin-top:4px">${escapeHtml(status)}</small>
             </div>
             <span class="pdf-remove-btn" style="cursor:pointer;padding:4px 8px">✕</span>
           </div>`;
@@ -270,11 +286,11 @@ function initApp() {
       .join("");
 
     pdfBox.innerHTML = `
-      <div class="pdf-head"><span>${label}</span><span>${pdfs.length} / ${MAX_PDFS}</span></div>
+      <div class="pdf-head"><span>${escapeHtml(label)}</span><span>${pdfs.length} / ${MAX_PDFS}</span></div>
       ${itemsHtml}
       <button class="pill-btn" id="addPdfBtn" style="width:100%;border-radius:12px" type="button" ${
         pdfs.length >= MAX_PDFS ? "disabled" : ""
-      }>${pdfs.length >= MAX_PDFS ? "Limit Reached (3/3)" : addLabel}</button>
+      }>${pdfs.length >= MAX_PDFS ? "Limit Reached (3/3)" : escapeHtml(addLabel)}</button>
       <input id="pdfFileInput" type="file" accept=".pdf,.txt,.md,.html,.htm,image/*,application/pdf" class="hidden" />
     `;
 
@@ -329,12 +345,12 @@ function initApp() {
       const opt = q.options[i];
       if (!opt) return;
       card.classList.toggle("selected", picked === opt.key);
-      card.innerHTML = `<span class="opt-letter">${opt.key}</span> ${opt.text}`;
+      card.innerHTML = `<span class="opt-letter">${escapeHtml(opt.key)}</span> ${escapeHtml(opt.text)}`;
     });
 
     const snippetBox = document.getElementById("snippetBox");
     if (snippetBox) {
-      snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${q.sourcePage}</span><p class="mode-sub" style="margin-top:8px">${q.snippet}</p>`;
+      snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage)}</span><p class="mode-sub" style="margin-top:8px">${escapeHtml(q.snippet)}</p>`;
     }
 
     const saveNextBtn = document.getElementById("saveNextBtn");
@@ -450,17 +466,6 @@ function initApp() {
     });
   });
 
-  document.querySelectorAll(".open-player").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const pool = customTests[0]?.questions?.length ? customTests[0].questions : SAMPLE_QUESTIONS;
-      session = createTestSession(pool);
-      session.activeTestId = customTests[0]?.id || null;
-      renderPlayerQuestion();
-      startPlayerTimer();
-      router.openPlayer();
-    });
-  });
-
   document.querySelectorAll(".opt-card").forEach((opt, idx) => {
     opt.addEventListener("click", () => {
       if (!session) return;
@@ -489,6 +494,17 @@ function initApp() {
   genTestBtn?.addEventListener("click", startTestFlow);
   document.getElementById("createMockBtn")?.addEventListener("click", startTestFlow);
 
+  document.getElementById("exportNotesBtn")?.addEventListener("click", () => {
+    const { merged } = mergeExtractedPages(pdfs);
+    const blob = new Blob([JSON.stringify(merged, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pariksha-merged-notes-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
   document.getElementById("exitPlayerBtn")?.addEventListener("click", () => {
     stopPlayerTimer();
     router.closePlayer();
@@ -503,6 +519,7 @@ function initApp() {
       );
       cache.saveState({ customTests });
       renderCustomTests();
+      renderProgressSummary();
       stopPlayerTimer();
       router.closePlayer();
       router.goTo("tests");
@@ -531,6 +548,7 @@ function initApp() {
   renderPdfList();
   renderNotesSummary();
   renderCustomTests();
+  renderProgressSummary();
   router.goTo(saved.activeTab || "home");
 }
 
