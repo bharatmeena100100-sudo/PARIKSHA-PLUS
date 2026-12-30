@@ -16,17 +16,6 @@ import {
   buildAttemptAnalytics,
   formatHms
 } from "./testEngine.js";
-import {
-  watchAuthState,
-  loginEmail,
-  signupEmail,
-  loginWithGoogle,
-  logoutUser,
-  pullCloudSnapshot,
-  pushCloudSnapshot,
-  getFirebaseConfig,
-  saveFirebaseConfig
-} from "./firebaseSync.js";
 
 const I18N = {
   en: {
@@ -87,8 +76,17 @@ function computeDurationSec({ exam, mode, packSize, questionCount }) {
   return Math.min(3600, count * perQ);
 }
 
-function initApp() {
-  const saved = cache.getState();
+async function loadFirebaseSafe() {
+  try {
+    return await import("./firebaseSync.js");
+  } catch {
+    return null;
+  }
+}
+
+async function initApp() {
+  const fb = await loadFirebaseSafe();
+  const saved = cache.getState() || {};
   let pdfs = Array.isArray(saved.pdfs)
     ? saved.pdfs.map((p) => ({
         ...p,
@@ -136,7 +134,9 @@ function initApp() {
     if (authStatusText) {
       authStatusText.textContent = currentUser
         ? `Signed in: ${currentUser.email || currentUser.uid}`
-        : "Signed out (Local mode)";
+        : fb
+          ? "Signed out (Local mode)"
+          : "Firebase module not found (Local mode)";
     }
     if (cloudSyncBadge) {
       cloudSyncBadge.textContent = currentUser
@@ -146,9 +146,9 @@ function initApp() {
   }
 
   async function syncCloudNow() {
-    if (!currentUser) return;
+    if (!currentUser || !fb?.pushCloudSnapshot) return;
     try {
-      await pushCloudSnapshot(currentUser.uid, {
+      await fb.pushCloudSnapshot(currentUser.uid, {
         prefs: { lang, theme, exam, mode, packSize },
         customTests,
         attempts: cache.getAttemptsHistory(),
@@ -860,18 +860,24 @@ function initApp() {
   if (apiKeyInput && cache.getByokKey()) apiKeyInput.value = cache.getByokKey();
 
   const cfgInput = document.getElementById("firebaseConfigInput");
-  if (cfgInput && getFirebaseConfig()) cfgInput.value = JSON.stringify(getFirebaseConfig(), null, 2);
+  if (cfgInput && fb?.getFirebaseConfig?.()) {
+    cfgInput.value = JSON.stringify(fb.getFirebaseConfig(), null, 2);
+  }
   document.getElementById("openAuthBtn")?.addEventListener("click", () => authSheet?.classList.add("open"));
   document.getElementById("closeAuthBtn")?.addEventListener("click", () => authSheet?.classList.remove("open"));
 
   document.getElementById("saveFirebaseCfgBtn")?.addEventListener("click", () => {
+    if (!fb?.saveFirebaseConfig) {
+      window.alert("src/firebaseSync.js फ़ाइल मौजूद नहीं है।");
+      return;
+    }
     try {
       const parsed = JSON.parse(cfgInput?.value || "");
       if (!parsed.apiKey || !parsed.projectId) {
         window.alert("Config में apiKey और projectId होना ज़रूरी है।");
         return;
       }
-      saveFirebaseConfig(parsed);
+      fb.saveFirebaseConfig(parsed);
       window.alert("Firebase config सेव हो गया। अब Login/Sign Up करें।");
     } catch {
       window.alert("Valid JSON पेस्ट करें।");
@@ -879,12 +885,13 @@ function initApp() {
   });
 
   document.getElementById("loginBtn")?.addEventListener("click", async () => {
+    if (!fb?.loginEmail) return window.alert("src/firebaseSync.js मौजूद नहीं है।");
     const email = document.getElementById("authEmailInput")?.value?.trim();
     const pass = document.getElementById("authPassInput")?.value || "";
     try {
-      const user = await loginEmail(email, pass);
+      const user = await fb.loginEmail(email, pass);
       updateAuthUi(user);
-      const snap = await pullCloudSnapshot(user.uid);
+      const snap = await fb.pullCloudSnapshot(user.uid);
       if (snap?.customTests) { customTests = snap.customTests; cache.saveState({ customTests }); }
       if (Array.isArray(snap?.attempts)) localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
       if (Array.isArray(snap?.mistakes)) localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
@@ -897,10 +904,11 @@ function initApp() {
   });
 
   document.getElementById("signupBtn")?.addEventListener("click", async () => {
+    if (!fb?.signupEmail) return window.alert("src/firebaseSync.js मौजूद नहीं है।");
     const email = document.getElementById("authEmailInput")?.value?.trim();
     const pass = document.getElementById("authPassInput")?.value || "";
     try {
-      const user = await signupEmail(email, pass);
+      const user = await fb.signupEmail(email, pass);
       updateAuthUi(user);
       await syncCloudNow();
       authSheet?.classList.remove("open");
@@ -910,10 +918,11 @@ function initApp() {
   });
 
   document.getElementById("googleLoginBtn")?.addEventListener("click", async () => {
+    if (!fb?.loginWithGoogle) return window.alert("src/firebaseSync.js मौजूद नहीं है।");
     try {
-      const user = await loginWithGoogle();
+      const user = await fb.loginWithGoogle();
       updateAuthUi(user);
-      const snap = await pullCloudSnapshot(user.uid);
+      const snap = await fb.pullCloudSnapshot(user.uid);
       if (snap?.customTests) { customTests = snap.customTests; cache.saveState({ customTests }); }
       if (Array.isArray(snap?.attempts)) localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
       if (Array.isArray(snap?.mistakes)) localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
@@ -926,11 +935,15 @@ function initApp() {
   });
 
   document.getElementById("logoutBtn")?.addEventListener("click", async () => {
-    await logoutUser();
+    if (fb?.logoutUser) await fb.logoutUser();
     updateAuthUi(null);
   });
 
-  watchAuthState((user) => updateAuthUi(user));
+  if (fb?.watchAuthState) {
+    fb.watchAuthState((user) => updateAuthUi(user));
+  } else {
+    updateAuthUi(null);
+  }
 
   applyTheme(theme);
   applyLang(lang);
@@ -944,4 +957,8 @@ function initApp() {
   router.goTo(saved.activeTab || "home");
 }
 
-document.addEventListener("DOMContentLoaded", initApp);
+document.addEventListener("DOMContentLoaded", () => {
+  initApp().catch((err) => {
+    console.error("App init failed:", err);
+  });
+});
