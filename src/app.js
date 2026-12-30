@@ -31,7 +31,7 @@ import {
 const I18N = {
   en: {
     modeStrict: "Strict PDF MCQs",
-    modeStrictSub: "1 min/question paced MCQ practice from your pages.",
+    modeStrictSub: "1 min/question countdown from your pages.",
     modePyq: "Exam-Vibe / PYQ-Style",
     modePyqSub: "Timed by exam blueprint & mock length.",
     sourceBadge: "Source page on every question",
@@ -47,7 +47,7 @@ const I18N = {
   },
   hi: {
     modeStrict: "केवल PDF से MCQ",
-    modeStrictSub: "हर प्रश्न के लिए ~1 मिनट के हिसाब से प्रैक्टिस।",
+    modeStrictSub: "हर प्रश्न के लिए ~1 मिनट का काउंटडाउन।",
     modePyq: "परीक्षा पैटर्न / PYQ शैली",
     modePyqSub: "एग्ज़ाम ब्लूप्रिंट और मॉक लंबाई के हिसाब से समय।",
     sourceBadge: "हर प्रश्न पर स्रोत पेज",
@@ -87,7 +87,7 @@ function computeDurationSec({ exam, mode, packSize, questionCount }) {
   if (packSize === "mock") {
     return Number(profile.durationSec || 7200);
   }
-  const perQ = Math.max(60, Math.round((Number(profile.durationSec || 7200) / 120)));
+  const perQ = Math.max(60, Math.round(Number(profile.durationSec || 7200) / 120));
   return Math.min(3600, count * perQ);
 }
 
@@ -333,6 +333,7 @@ function initApp() {
         if (!found || !Array.isArray(found.questions) || !found.questions.length) return;
         const testPack = found.questions.length >= 80 ? "mock" : "chapter";
         session = buildSessionForQuestions(found.questions, found.id, testPack);
+        document.getElementById("questionMapCard")?.classList.add("hidden");
         renderPlayerQuestion();
         startPlayerTimer();
         router.openPlayer();
@@ -498,6 +499,23 @@ function initApp() {
     });
   }
 
+  function updateTimerUi() {
+    if (!session) return;
+    const rem = Math.max(0, Number(session.remainingSec ?? session.durationSec ?? 0));
+    const countdownPill = document.getElementById("countdownPill");
+    if (countdownPill) {
+      countdownPill.textContent = `⏳ ${formatHms(rem)}`;
+      countdownPill.classList.toggle("timer-warn", rem > 0 && rem <= 120);
+    }
+
+    const qSec = Math.max(0, Number(session.questionSec || 0));
+    const mm = String(Math.floor(qSec / 60)).padStart(2, "0");
+    const ss = String(qSec % 60).padStart(2, "0");
+    const flagSuffix = qSec >= (session.slowThresholdSec || 90) ? " (90s+)" : "";
+    const qSmall = document.getElementById("questionTimerText");
+    if (qSmall) qSmall.textContent = `This question: ${mm}:${ss}${flagSuffix}`;
+  }
+
   function renderPlayerQuestion() {
     const player = document.getElementById("playerView");
     if (!player || !session?.questions?.length) return;
@@ -525,13 +543,7 @@ function initApp() {
     const markBtn = document.getElementById("markReviewBtn");
     if (markBtn) {
       markBtn.classList.toggle("is-active", isMarked);
-      markBtn.textContent = isMarked ? "Marked ✓" : "Mark Review";
-    }
-
-    const countdownPill = document.getElementById("countdownPill");
-    if (countdownPill) {
-      const rem = Math.max(0, Number(session.remainingSec ?? session.durationSec ?? 0));
-      countdownPill.textContent = `⏳ ${formatHms(rem)}`;
+      markBtn.textContent = isMarked ? "Marked for Review ✓" : "Mark for Review";
     }
 
     const snippetBox = document.getElementById("snippetBox");
@@ -542,6 +554,14 @@ function initApp() {
       snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage || "")}</span><p class="mode-sub" style="margin-top:8px">${escapeHtml(q.snippet || "")}</p>${expText}`;
     }
 
+    const toggleMapBtn = document.getElementById("toggleMapBtn");
+    const questionMapCard = document.getElementById("questionMapCard");
+    if (toggleMapBtn && questionMapCard) {
+      const total = session.questions.length;
+      const isHidden = questionMapCard.classList.contains("hidden");
+      toggleMapBtn.textContent = isHidden ? `Question Map (${total})` : `Hide Question Map (${total})`;
+    }
+
     const prevBtn = document.getElementById("prevQuestionBtn");
     if (prevBtn) prevBtn.disabled = session.index <= 0;
 
@@ -550,6 +570,7 @@ function initApp() {
       saveNextBtn.textContent = session.index >= session.questions.length - 1 ? "Submit Test" : "Save & Next";
     }
 
+    updateTimerUi();
     renderPalette();
   }
 
@@ -593,6 +614,7 @@ function initApp() {
 
   function startPlayerTimer() {
     stopPlayerTimer();
+    updateTimerUi();
     timerId = setInterval(async () => {
       if (!session) return;
       session = tickSession(session, 1);
@@ -602,14 +624,7 @@ function initApp() {
       const player = document.getElementById("playerView");
       if (!player || player.classList.contains("hidden")) return;
 
-      const countdownPill = document.getElementById("countdownPill");
-      if (countdownPill) countdownPill.textContent = `⏳ ${formatHms(currentRem)}`;
-
-      const mm = String(Math.floor(session.questionSec / 60)).padStart(2, "0");
-      const ss = String(session.questionSec % 60).padStart(2, "0");
-      const flagSuffix = session.questionSec >= (session.slowThresholdSec || 90) ? " (90s+)" : "";
-      const qSmall = document.getElementById("questionTimerText");
-      if (qSmall) qSmall.textContent = `This question: ${mm}:${ss}${flagSuffix}`;
+      updateTimerUi();
 
       if (currentRem <= 0) {
         window.alert("समय समाप्त हो गया — टेस्ट अपने-आप सबमिट हो रहा है।");
@@ -662,6 +677,7 @@ function initApp() {
     await syncCloudNow();
 
     session = buildSessionForQuestions(res.questions, newTest.id, packSize);
+    document.getElementById("questionMapCard")?.classList.add("hidden");
     renderPlayerQuestion();
     startPlayerTimer();
     router.openPlayer();
@@ -737,18 +753,11 @@ function initApp() {
     renderPlayerQuestion();
   });
 
-  document.querySelectorAll(".legend-chip[data-jump-status]").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      if (!session?.questions?.length) return;
-      const wanted = chip.dataset.jumpStatus;
-      const targetIdx = session.questions.findIndex((q) => getPaletteStatus(session, q.id) === wanted);
-      if (targetIdx >= 0) {
-        session = goToQuestion(session, targetIdx);
-        renderPlayerQuestion();
-      } else {
-        window.alert(`इस स्टेटस (${wanted}) का कोई प्रश्न अभी नहीं है।`);
-      }
-    });
+  document.getElementById("toggleMapBtn")?.addEventListener("click", () => {
+    const card = document.getElementById("questionMapCard");
+    if (!card) return;
+    card.classList.toggle("hidden");
+    renderPlayerQuestion();
   });
 
   const snippetBtn = document.getElementById("snippetBtn");
@@ -757,7 +766,7 @@ function initApp() {
     if (!snippetBox) return;
     snippetBox.style.display = "";
     const hidden = snippetBox.classList.toggle("hidden");
-    snippetBtn.textContent = hidden ? "View Source Snippet ▾" : "View Source Snippet ▲";
+    snippetBtn.textContent = hidden ? "Source Snippet" : "Hide Source Snippet";
   });
 
   document.getElementById("smartMergeBtn")?.addEventListener("click", () => {
