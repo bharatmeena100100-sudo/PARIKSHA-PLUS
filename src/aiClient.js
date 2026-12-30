@@ -61,7 +61,7 @@ function extractJsonArray(rawText) {
 
 export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey }) {
   const key = cleanKey(apiKey);
-  if (!key || key.length < 15 || /^https?:\/\//i.test(key)) {
+  if (!key || key.length < 15 || key.indexOf("http") === 0) {
     return {
       ok: false,
       reason: "no_key",
@@ -90,6 +90,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
     context
   ].join("\n");
 
+  const host = "https://" + "generativelanguage.googleapis.com";
   let lastError = "";
   let data = null;
 
@@ -99,16 +100,19 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
       .replace(/[^a-zA-Z0-9._-]/g, "");
     if (!model) continue;
 
-    const urlObj = new URL("[https://generativelanguage.googleapis.com](https://generativelanguage.googleapis.com)");
-    urlObj.pathname = `/v1beta/models/${model}:generateContent`;
-    urlObj.searchParams.set("key", key);
+    const endpoint =
+      host +
+      "/v1beta/models/" +
+      model +
+      ":generateContent?key=" +
+      encodeURIComponent(key);
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 45000);
 
     let res;
     try {
-      res = await fetch(urlObj.toString(), {
+      res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
@@ -119,10 +123,10 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
       });
     } catch (err) {
       clearTimeout(timeoutId);
-      const isAbort = err?.name === "AbortError";
+      const isAbort = err && err.name === "AbortError";
       lastError = isAbort
         ? "Timeout on " + model + " (45s). कम पेज या छोटा टेस्ट try करें।"
-        : "Network error on " + model + ": " + String(err?.message || err).slice(0, 120);
+        : "Network error on " + model + ": " + String((err && err.message) || err).slice(0, 120);
       continue;
     }
     clearTimeout(timeoutId);
@@ -142,7 +146,15 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
     return { ok: false, reason: "api_error", message: lastError || "API request failed." };
   }
 
-  const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+  const raw =
+    (data &&
+      data.candidates &&
+      data.candidates[0] &&
+      data.candidates[0].content &&
+      data.candidates[0].content.parts &&
+      data.candidates[0].content.parts[0] &&
+      data.candidates[0].content.parts[0].text) ||
+    "[]";
 
   let parsed = [];
   try {
