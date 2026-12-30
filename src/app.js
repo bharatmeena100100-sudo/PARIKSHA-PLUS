@@ -3,7 +3,17 @@ import { initRouter } from "./router.js";
 import { MAX_PDFS, createInitialPdfState, addPdfFile, removePdfById, updatePdfRange } from "./pdfEngine.js";
 import { mergeExtractedPages, detectConflicts } from "./mergeEngine.js";
 import { generateMockQuestions } from "./aiClient.js";
-import { createTestSession, selectOption, nextQuestion, calculateScore, formatHms } from "./testEngine.js";
+import {
+  getExamProfile,
+  createTestSession,
+  selectOption,
+  clearResponse,
+  toggleMarkForReview,
+  tickSession,
+  nextQuestion,
+  buildAttemptAnalytics,
+  formatHms
+} from "./testEngine.js";
 
 const I18N = {
   en: {
@@ -45,6 +55,7 @@ const SAMPLE_QUESTIONS = [
     id: "sample_1",
     number: "Q.14/120",
     marking: "+1 / -0.25",
+    topic: "Steel Structures",
     question:
       "As per IS 800:2007, the maximum effective slenderness ratio of a compression member carrying dead and imposed loads is:",
     options: [
@@ -54,10 +65,19 @@ const SAMPLE_QUESTIONS = [
       { key: "D", text: "400" }
     ],
     answer: "A",
+    explanation: "IS 800:2007 Table 3 specifies 180 for compression members under dead and imposed loads.",
     sourcePage: "PDF A p.52",
     snippet: "IS 800 Table 3: compression member under dead and imposed loads, KL/r limit 180."
   }
 ];
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
 
 function sanitizePdfs(pdfs) {
   return pdfs.map(({ file, extractedPages, ...rest }) => ({
@@ -86,7 +106,11 @@ function initApp() {
   let session = null;
   let timerId = null;
 
-  const router = initRouter((tab) => cache.saveState({ activeTab: tab }));
+  const router = initRouter((tab) => {
+    cache.saveState({ activeTab: tab });
+    if (tab === "progress") renderProgressSummary();
+    if (tab === "tests") renderCustomTests();
+  });
 
   const themeBtn = document.getElementById("themeToggle");
   const langBtn = document.getElementById("langToggle");
@@ -99,15 +123,27 @@ function initApp() {
   const segButtons = document.querySelectorAll("#tab-home .seg-btn");
   const genTestBtn = document.getElementById("genTestBtn");
 
+  function buildSessionForQuestions(questions, testId = null) {
+    const profile = getExamProfile(exam);
+    const created = createTestSession(questions, profile.marking, {
+      exam,
+      mode: mode === "strict" ? "exam" : "practice",
+      durationSec: profile.durationSec,
+      slowThresholdSec: profile.slowThresholdSec
+    });
+    created.activeTestId = testId;
+    return created;
+  }
+
   function applyTheme(next) {
-    theme = next;
+    theme = next === "dark" ? "dark" : "light";
     document.documentElement.dataset.theme = theme;
     cache.setTheme(theme);
     if (themeBtn) themeBtn.textContent = theme === "dark" ? "☀ Light" : "☾ Dark";
   }
 
   function applyLang(next) {
-    lang = next;
+    lang = next === "en" ? "en" : "hi";
     cache.setLang(lang);
     if (langBtn) langBtn.textContent = lang === "en" ? "हिं" : "EN";
     document.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -117,7 +153,7 @@ function initApp() {
   }
 
   function applyExam(next) {
-    exam = next;
+    exam = next || "RRB JE CBT-2";
     cache.setExam(exam);
     if (examBtn) examBtn.textContent = `${exam} ▾`;
     examMenu?.querySelectorAll("button").forEach((b) => {
@@ -169,18 +205,15 @@ function initApp() {
     if (!merged.length) {
       dynamicBox.innerHTML = "";
     } else {
-      const filtered = merged.filter((m) => {
-        if (activeNotesFilter === "b") return m.sourceLabel === "PDF B";
-        return true;
-      });
+      const filtered = merged.filter((m) => (activeNotesFilter === "b" ? m.sourceLabel === "PDF B" : true));
       dynamicBox.innerHTML = filtered
         .slice(0, 8)
         .map(
           (m) => `
           <div class="mode-card" style="cursor:default">
             <div>
-              <p class="mode-title">${m.text.slice(0, 180)}${m.text.length > 180 ? "…" : ""}</p>
-              <span class="badge-teal">Source: ${m.sourceLabel} (${m.fileName}) p.${m.page}</span>
+              <p class="mode-title">${escapeHtml(m.text.slice(0, 180))}${m.text.length > 180 ? "…" : ""}</p>
+              <span class="badge-teal">Source: ${escapeHtml(m.sourceLabel)} (${escapeHtml(m.fileName)}) p.${escapeHtml(m.page)}</span>
             </div>
           </div>`
         )
@@ -194,16 +227,11 @@ function initApp() {
     const showConflict = activeNotesFilter === "all" || activeNotesFilter === "conflict";
     if (conflictCard) conflictCard.classList.toggle("hidden", !showConflict);
 
-    staticAll.forEach((el) => {
-      el.classList.toggle("hidden", activeNotesFilter === "conflict");
-    });
-    staticB.forEach((el) => {
-      el.classList.toggle("hidden", activeNotesFilter === "conflict");
-    });
+    staticAll.forEach((el) => el.classList.toggle("hidden", activeNotesFilter === "conflict"));
+    staticB.forEach((el) => el.classList.toggle("hidden", activeNotesFilter === "conflict"));
     if (activeNotesFilter === "b") {
       staticAll.forEach((el) => {
-        const isOnlyA = !el.classList.contains("notes-b");
-        if (isOnlyA) el.classList.add("hidden");
+        if (!el.classList.contains("notes-b")) el.classList.add("hidden");
       });
     }
   }
@@ -217,32 +245,79 @@ function initApp() {
       list.id = "generatedTestsList";
       testsTab.querySelector(".mode-sub")?.insertAdjacentElement("afterend", list);
     }
+
+    const history = cache.getAttemptsHistory();
+    const historyHtml = history.length
+      ? `<div class="mode-card" style="cursor:default;margin-top:12px"><div>
+          <p class="mode-title">Recent Attempts (${history.length})</p>
+          ${history
+            .slice(0, 5)
+            .map(
+              (h) =>
+                `<small class="mode-sub" style="display:block">${escapeHtml(h.title)} • Score ${h.score} • Acc ${h.accuracy}% • 90s+ ${h.slowFlagCount}</small>`
+            )
+            .join("")}
+        </div></div>`
+      : "";
+
     if (!customTests.length) {
-      list.innerHTML = `<p class="mode-sub">अभी कोई टेस्ट नहीं बना है। PDF अपलोड करके Generate Test दबाएँ।</p>`;
+      list.innerHTML = `<p class="mode-sub">अभी कोई टेस्ट नहीं बना है। PDF अपलोड करके Generate Test दबाएँ।</p>${historyHtml}`;
       return;
     }
-    list.innerHTML = customTests
-      .map(
-        (t) => `
-        <div class="test-card" data-test-id="${t.id}">
-          <div><strong>${t.title}</strong><br /><span class="mode-sub">${t.totalLabel} • ${t.status}</span></div>
+
+    list.innerHTML =
+      customTests
+        .map(
+          (t) => `
+        <div class="test-card" data-test-id="${escapeHtml(t.id)}">
+          <div><strong>${escapeHtml(t.title)}</strong><br /><span class="mode-sub">${escapeHtml(t.totalLabel)} • ${escapeHtml(t.status)}</span></div>
           <button class="test-cta start-custom-test" type="button">Start</button>
         </div>`
-      )
-      .join("");
+        )
+        .join("") + historyHtml;
 
     list.querySelectorAll(".start-custom-test").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.closest(".test-card")?.dataset.testId;
         const found = customTests.find((t) => t.id === id);
         if (!found) return;
-        session = createTestSession(found.questions);
-        session.activeTestId = found.id;
+        session = buildSessionForQuestions(found.questions, found.id);
         renderPlayerQuestion();
         startPlayerTimer();
         router.openPlayer();
       });
     });
+  }
+
+  function renderProgressSummary() {
+    const progressTab = document.getElementById("tab-progress");
+    if (!progressTab) return;
+    let box = document.getElementById("liveProgressBox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "liveProgressBox";
+      progressTab.appendChild(box);
+    }
+
+    const attempts = cache.getAttemptsHistory();
+    const mistakes = cache.getMistakeNotebook();
+    const latest = attempts[0];
+
+    const topicsHtml = (latest?.topicBreakdown || [])
+      .map(
+        (t) =>
+          `<small class="mode-sub" style="display:block">${escapeHtml(t.topic)}: ${t.accuracy}% (${t.correct}/${t.attempted} • ${t.timeSec}s)</small>`
+      )
+      .join("");
+
+    box.innerHTML = `
+      <div class="mode-card" style="cursor:default;margin-top:12px">
+        <div>
+          <p class="mode-title">Attempts: ${attempts.length} • Mistakes Logged: ${mistakes.length}</p>
+          <span class="badge-teal">Weakest Topic: ${escapeHtml(latest?.weakestTopic || "General")}</span>
+          ${topicsHtml || `<small class="mode-sub" style="display:block;margin-top:6px">टेस्ट सबमिट करने पर टॉपिक-वाइज़ एनालिटिक्स यहाँ दिखेगा।</small>`}
+        </div>
+      </div>`;
   }
 
   function renderPdfList() {
@@ -258,11 +333,11 @@ function initApp() {
             ? `${count}p text ready`
             : "Re-upload PDF to extract text";
         return `
-          <div class="pdf-item" data-id="${p.id}">
+          <div class="pdf-item" data-id="${escapeHtml(p.id)}">
             <div>
-              <strong>${p.name} (${p.pages}p)</strong><br />
-              <span class="badge-teal pdf-range-btn">${p.range}</span>
-              <small class="mode-sub" style="display:block;margin-top:4px">${status}</small>
+              <strong>${escapeHtml(p.name)} (${escapeHtml(p.pages)}p)</strong><br />
+              <span class="badge-teal pdf-range-btn">${escapeHtml(p.range)}</span>
+              <small class="mode-sub" style="display:block;margin-top:4px">${escapeHtml(status)}</small>
             </div>
             <span class="pdf-remove-btn" style="cursor:pointer;padding:4px 8px">✕</span>
           </div>`;
@@ -270,11 +345,11 @@ function initApp() {
       .join("");
 
     pdfBox.innerHTML = `
-      <div class="pdf-head"><span>${label}</span><span>${pdfs.length} / ${MAX_PDFS}</span></div>
+      <div class="pdf-head"><span>${escapeHtml(label)}</span><span>${pdfs.length} / ${MAX_PDFS}</span></div>
       ${itemsHtml}
       <button class="pill-btn" id="addPdfBtn" style="width:100%;border-radius:12px" type="button" ${
         pdfs.length >= MAX_PDFS ? "disabled" : ""
-      }>${pdfs.length >= MAX_PDFS ? "Limit Reached (3/3)" : addLabel}</button>
+      }>${pdfs.length >= MAX_PDFS ? "Limit Reached (3/3)" : escapeHtml(addLabel)}</button>
       <input id="pdfFileInput" type="file" accept=".pdf,.txt,.md,.html,.htm,image/*,application/pdf" class="hidden" />
     `;
 
@@ -321,7 +396,11 @@ function initApp() {
     if (!player || !session?.questions?.length) return;
     const q = session.questions[session.index] || session.questions[0];
 
-    player.querySelector(".topbar strong").textContent = q.number || `Q.${session.index + 1}/${session.questions.length}`;
+    const slowBadge = Number(session.questionSec || 0) >= Number(session.slowThresholdSec || 90) ? " • 90s+ SLOW" : "";
+    const reviewBadge = session.markedForReview?.[q.id] ? " • REVIEW" : "";
+
+    player.querySelector(".topbar strong").textContent =
+      (q.number || `Q.${session.index + 1}/${session.questions.length}`) + reviewBadge + slowBadge;
     player.querySelector(".mode-card .mode-title").textContent = q.question;
 
     const picked = session.answers[q.id];
@@ -329,17 +408,18 @@ function initApp() {
       const opt = q.options[i];
       if (!opt) return;
       card.classList.toggle("selected", picked === opt.key);
-      card.innerHTML = `<span class="opt-letter">${opt.key}</span> ${opt.text}`;
+      card.innerHTML = `<span class="opt-letter">${escapeHtml(opt.key)}</span> ${escapeHtml(opt.text)}`;
     });
 
     const snippetBox = document.getElementById("snippetBox");
     if (snippetBox) {
-      snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${q.sourcePage}</span><p class="mode-sub" style="margin-top:8px">${q.snippet}</p>`;
+      const expText = q.explanation ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${escapeHtml(q.explanation)}</p>` : "";
+      snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage || "")}</span><p class="mode-sub" style="margin-top:8px">${escapeHtml(q.snippet || "")}</p>${expText}`;
     }
 
     const saveNextBtn = document.getElementById("saveNextBtn");
     if (saveNextBtn) {
-      saveNextBtn.textContent = session.index >= session.questions.length - 1 ? "Finish Test" : "Save & Next";
+      saveNextBtn.textContent = session.index >= session.questions.length - 1 ? "Submit Test" : "Save & Next";
     }
   }
 
@@ -354,14 +434,14 @@ function initApp() {
     stopPlayerTimer();
     timerId = setInterval(() => {
       if (!session) return;
-      session.elapsedSec += 1;
-      session.questionSec += 1;
+      session = tickSession(session, 1);
       const player = document.getElementById("playerView");
       if (!player || player.classList.contains("hidden")) return;
       player.querySelector(".topbar .pill-btn").textContent = `⏱ ${formatHms(session.elapsedSec)}`;
       const mm = String(Math.floor(session.questionSec / 60)).padStart(2, "0");
       const ss = String(session.questionSec % 60).padStart(2, "0");
-      player.querySelector(".topbar small").textContent = `This question: ${mm}:${ss}`;
+      const flagSuffix = session.questionSec >= (session.slowThresholdSec || 90) ? " (90s+)" : "";
+      player.querySelector(".topbar small").textContent = `This question: ${mm}:${ss}${flagSuffix}`;
     }, 1000);
   }
 
@@ -407,8 +487,7 @@ function initApp() {
     cache.saveState({ customTests });
     renderCustomTests();
 
-    session = createTestSession(res.questions);
-    session.activeTestId = newTest.id;
+    session = buildSessionForQuestions(res.questions, newTest.id);
     renderPlayerQuestion();
     startPlayerTimer();
     router.openPlayer();
@@ -453,8 +532,7 @@ function initApp() {
   document.querySelectorAll(".open-player").forEach((btn) => {
     btn.addEventListener("click", () => {
       const pool = customTests[0]?.questions?.length ? customTests[0].questions : SAMPLE_QUESTIONS;
-      session = createTestSession(pool);
-      session.activeTestId = customTests[0]?.id || null;
+      session = buildSessionForQuestions(pool, customTests[0]?.id || null);
       renderPlayerQuestion();
       startPlayerTimer();
       router.openPlayer();
@@ -471,6 +549,22 @@ function initApp() {
         renderPlayerQuestion();
       }
     });
+  });
+
+  document.getElementById("markReviewBtn")?.addEventListener("click", () => {
+    if (!session) return;
+    const q = session.questions[session.index];
+    if (!q) return;
+    session = toggleMarkForReview(session, q.id);
+    renderPlayerQuestion();
+  });
+
+  document.getElementById("clearRespBtn")?.addEventListener("click", () => {
+    if (!session) return;
+    const q = session.questions[session.index];
+    if (!q) return;
+    session = clearResponse(session, q.id);
+    renderPlayerQuestion();
   });
 
   const snippetBtn = document.getElementById("snippetBtn");
@@ -497,12 +591,27 @@ function initApp() {
   document.getElementById("saveNextBtn")?.addEventListener("click", () => {
     if (!session) return;
     if (session.index >= session.questions.length - 1) {
-      const summary = calculateScore(session);
+      const analytics = buildAttemptAnalytics(session);
+      const testObj = customTests.find((t) => t.id === session.activeTestId);
+      const title = testObj?.title || `${exam} Practice`;
+
+      cache.saveAttemptRecord({
+        testId: session.activeTestId || "",
+        title,
+        exam,
+        mode: session.mode,
+        ...analytics
+      });
+      cache.upsertMistakesFromSession(session, analytics, { exam });
+
       customTests = customTests.map((t) =>
-        t.id === session.activeTestId ? { ...t, status: `Score ${summary.score}` } : t
+        t.id === session.activeTestId
+          ? { ...t, status: `Score ${analytics.score} (${analytics.accuracy}%)` }
+          : t
       );
       cache.saveState({ customTests });
       renderCustomTests();
+      renderProgressSummary();
       stopPlayerTimer();
       router.closePlayer();
       router.goTo("tests");
@@ -531,6 +640,7 @@ function initApp() {
   renderPdfList();
   renderNotesSummary();
   renderCustomTests();
+  renderProgressSummary();
   router.goTo(saved.activeTab || "home");
 }
 
