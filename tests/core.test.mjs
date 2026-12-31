@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, detectHeadingChapters, limitChaptersToRange } from "../src/pdfEngine.js";
-import { validateMcqPayload, buildCoverageBatches, questionPrompt } from "../src/aiClient.js";
+import { validateMcqPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
 
 test("page ranges accept Hindi numerals", () => {
   assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12 });
@@ -105,4 +105,32 @@ test("strict and PYQ-pattern modes receive distinct grounded instructions", () =
   assert.match(pyq, /NOT actual previous-year questions/);
   assert.match(pyq, /exam-like formats/);
   assert.match(pyq, /Do not introduce outside facts/);
+});
+
+
+test("chapter selection filters only the selected PDF and preserves other uploaded PDFs", () => {
+  const pdfs = [
+    {
+      id: "pdf_a", name: "A", chapters: [
+        { id: "chapter_1", startPage: 1, endPage: 2 },
+        { id: "chapter_2", startPage: 3, endPage: 4 }
+      ],
+      extractedPages: [1, 2, 3, 4].map(page => ({ page, text: "PDF A page " + page + " has enough useful source text for questions." }))
+    },
+    {
+      id: "pdf_b", name: "B", chapters: [],
+      extractedPages: [1, 2].map(page => ({ page, text: "PDF B page " + page + " has enough useful source text for questions." }))
+    }
+  ];
+  const pages = getAllPages(pdfs, ["pdf_a:chapter_2"]);
+  assert.deepEqual(pages.map(page => page.pdfId + ":" + page.page), ["pdf_a:3", "pdf_a:4", "pdf_b:1", "pdf_b:2"]);
+});
+
+test("stale chapter selections safely fall back to all pages in that PDF", () => {
+  const pdfs = [{
+    id: "pdf_a",
+    chapters: [{ id: "chapter_1", startPage: 1, endPage: 2 }],
+    extractedPages: [1, 2].map(page => ({ page, text: "Page " + page + " has enough useful source text for generating a question." }))
+  }];
+  assert.equal(getAllPages(pdfs, ["pdf_a:deleted-chapter"]).length, 2);
 });
