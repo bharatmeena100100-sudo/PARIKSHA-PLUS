@@ -170,19 +170,45 @@ function getAllPages(pdfs, selectedChapterIds = []) {
 }
 
 function buildCoverageBatches(pages, requestedCount) {
-  // Every batch must receive at least one question; otherwise pages assigned
-  // to zero-question batches would silently disappear from generation.
+  // Keep batches in document order, but balance them by useful text volume
+  // rather than page count: a dense chapter should not crowd out short pages.
   const desiredBatches = Math.max(
     1,
     Math.ceil(requestedCount / 10),
     Math.ceil(pages.length / 48)
   );
   const batchCount = Math.min(requestedCount, desiredBatches);
-  const batches = [];
+  const weights = pages.map(page => Math.min(12000, Math.max(1, String(page.text || "").length)));
+  const prefix = [0];
+  for (const weight of weights) prefix.push(prefix[prefix.length - 1] + weight);
+  const totalWeight = prefix[prefix.length - 1];
+
+  const ranges = [];
+  let start = 0;
   for (let i = 0; i < batchCount; i += 1) {
-    const start = Math.floor(i * pages.length / batchCount);
-    const end = Math.floor((i + 1) * pages.length / batchCount);
-    const selected = pages.slice(start, end);
+    let end = pages.length;
+    if (i < batchCount - 1) {
+      const target = totalWeight * (i + 1) / batchCount;
+      const minEnd = start + 1;
+      const maxEnd = pages.length - (batchCount - i - 1);
+      let bestDistance = Infinity;
+      end = minEnd;
+      for (let candidate = minEnd; candidate <= maxEnd; candidate += 1) {
+        const distance = Math.abs(prefix[candidate] - target);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          end = candidate;
+        }
+      }
+    }
+    ranges.push([start, end]);
+    start = end;
+  }
+
+  const batches = [];
+  for (let i = 0; i < ranges.length; i += 1) {
+    const [startIndex, endIndex] = ranges[i];
+    const selected = pages.slice(startIndex, endIndex);
     const count = Math.floor((i + 1) * requestedCount / batchCount) -
       Math.floor(i * requestedCount / batchCount);
     if (!selected.length || count <= 0) continue;
