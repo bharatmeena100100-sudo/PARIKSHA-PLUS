@@ -19,6 +19,31 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
+function formatMultilineHtml(value) {
+  return escapeHtml(value ?? "").replace(/\r?\n/g, "<br />");
+}
+
+function cleanSnippet(value) {
+  const s = String(value ?? "").trim();
+  if (!s || isLegacyHindi(s)) return "";
+  return s;
+}
+
+function sanitizeQuestions(questions) {
+  if (!Array.isArray(questions)) return [];
+  return questions.map((q) => {
+    const cleanedSnippet = cleanSnippet(q?.snippet);
+    const cleanedRefSnippet = cleanSnippet(q?.note_ref?.snippet);
+    return {
+      ...q,
+      snippet: cleanedSnippet,
+      note_ref: q?.note_ref
+        ? { ...q.note_ref, snippet: cleanedRefSnippet || cleanedSnippet }
+        : q?.note_ref
+    };
+  });
+}
+
 function sanitizePdfs(pdfs) {
   return pdfs.map(({ file, extractedPages, ...rest }) => ({
     ...rest,
@@ -57,7 +82,10 @@ async function initApp() {
   cache.saveState({ pdfs: sanitizePdfs(pdfs) });
 
   await storage.init();
-  let customTests = storage.getTests();
+  let customTests = (storage.getTests() || []).map((t) => ({
+    ...t,
+    questions: sanitizeQuestions(t.questions)
+  }));
   let lang = cache.getLang();
   let theme = cache.getTheme();
   let exam = cache.getExam();
@@ -158,17 +186,19 @@ async function initApp() {
 
   function buildSessionForQuestions(questions, testId = null, testPackSize = packSize) {
     const profile = activeProfile();
+    const safeQuestions = sanitizeQuestions(questions);
     const durationSec = computeDurationSec({
       exam,
       mode,
       packSize: testPackSize,
-      questionCount: questions.length
+      questionCount: safeQuestions.length
     });
+    let finalQuestions = safeQuestions;
     if (blueprint.notAttemptedOption) {
       const label = I18N[lang].notAttempted;
-      questions = questions.map((q) => ({ ...q, options: [...q.options.slice(0, 4), { key: "E", text: label }] }));
+      finalQuestions = safeQuestions.map((q) => ({ ...q, options: [...q.options.slice(0, 4), { key: "E", text: label }] }));
     }
-    const created = createTestSession(questions, profile.marking, {
+    const created = createTestSession(finalQuestions, profile.marking, {
       exam,
       mode: mode === "strict" ? "exam" : "practice",
       durationSec,
@@ -178,7 +208,7 @@ async function initApp() {
     created.activeTestId = testId;
     created.durationSec = durationSec;
     created.remainingSec = durationSec;
-    created.visited = { [questions[0]?.id]: true };
+    created.visited = { [finalQuestions[0]?.id]: true };
     return created;
   }
 
@@ -330,7 +360,7 @@ async function initApp() {
         (m) => `
         <div class="mode-card" style="cursor:default">
           <div>
-            <p class="mode-title">${escapeHtml(m.text.slice(0, 180))}${m.text.length > 180 ? "…" : ""}</p>
+            <p class="mode-title">${formatMultilineHtml(m.text.slice(0, 180))}${m.text.length > 180 ? "…" : ""}</p>
             <span class="badge-teal">Source: ${escapeHtml(m.sourceLabel)} (${escapeHtml(m.fileName)}) p.${escapeHtml(m.page)}</span>
           </div>
         </div>`
@@ -377,7 +407,7 @@ async function initApp() {
         const found = customTests.find((t) => t.id === id);
         if (!found || !Array.isArray(found.questions) || !found.questions.length) return;
         openPreExamInstructions({
-          questions: found.questions,
+          questions: sanitizeQuestions(found.questions),
           testId: found.id,
           packSize: found.questions.length >= 80 ? "mock" : "chapter"
         });
@@ -575,7 +605,9 @@ async function initApp() {
     }
 
     const qTitle = player.querySelector(".mode-card .mode-title");
-    if (qTitle) qTitle.textContent = formatQuestionText(q.question);
+    if (qTitle) {
+      qTitle.innerHTML = formatMultilineHtml(formatQuestionText(q.question));
+    }
 
     const picked = session.answers[q.id];
     const cards = [...player.querySelectorAll(".opt-card")];
@@ -589,7 +621,7 @@ async function initApp() {
       card.classList.toggle("hidden", !opt);
       if (!opt) return;
       card.classList.toggle("selected", picked === opt.key);
-      card.innerHTML = `<span class="opt-letter">${escapeHtml(opt.key)}</span> ${escapeHtml(opt.text)}`;
+      card.innerHTML = `<span class="opt-letter">${escapeHtml(opt.key)}</span> ${formatMultilineHtml(opt.text)}`;
     });
 
     const markBtn = document.getElementById("markReviewBtn");
@@ -600,10 +632,11 @@ async function initApp() {
 
     const snippetBox = document.getElementById("snippetBox");
     if (snippetBox) {
+      const safeSnippet = cleanSnippet(q.snippet);
       const expText = q.explanation
-        ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${escapeHtml(q.explanation)}</p>`
+        ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${formatMultilineHtml(q.explanation)}</p>`
         : "";
-      snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage || "")}</span><p class="mode-sub" style="margin-top:8px">${escapeHtml((isLegacyHindi(q.snippet) ? "" : q.snippet) || "")}</p>${expText}`;
+      snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage || "")}</span><p class="mode-sub" style="margin-top:8px">${formatMultilineHtml(safeSnippet)}</p>${expText}`;
     }
 
     const prevBtn = document.getElementById("prevQuestionBtn");
@@ -613,6 +646,10 @@ async function initApp() {
     if (saveNextBtn) {
       saveNextBtn.textContent = session.index >= session.questions.length - 1 ? "Submit Exam" : "Save & Next";
     }
+
+    player.scrollTop = 0;
+    const bodyScroll = player.querySelector(".player-body, .player-content, main") || player;
+    if (bodyScroll !== player) bodyScroll.scrollTop = 0;
 
     updateTimerUi();
     renderPalette();
@@ -735,19 +772,20 @@ async function initApp() {
       return;
     }
 
+    const cleanedQuestions = sanitizeQuestions(res.questions);
     const newTest = {
       id: `test_${Date.now()}`,
       title: `${exam} ${packSize === "mock" ? "full mock" : "chapter test"}`,
-      totalLabel: `${res.questions.length} Q`,
+      totalLabel: `${cleanedQuestions.length} Q`,
       status: "Generated from PDF",
-      questions: res.questions
+      questions: cleanedQuestions
     };
     customTests = [newTest, ...customTests].slice(0, 8);
     storage.saveTests(customTests);
     renderCustomTests();
     await syncCloudNow();
 
-    openPreExamInstructions({ questions: res.questions, testId: newTest.id, packSize });
+    openPreExamInstructions({ questions: cleanedQuestions, testId: newTest.id, packSize });
   }
 
   document.getElementById("closePreExamBtn")?.addEventListener("click", () => {
@@ -870,7 +908,10 @@ async function initApp() {
   document.getElementById("importBackupInput").addEventListener("change", async (e) => {
     try {
       storage.importBackup(JSON.parse(await e.target.files[0].text()), { restore: true });
-      customTests = storage.getTests();
+      customTests = (storage.getTests() || []).map((t) => ({
+        ...t,
+        questions: sanitizeQuestions(t.questions)
+      }));
       renderCustomTests();
       renderProgressSummary();
     } catch (err) {
@@ -1020,7 +1061,10 @@ async function initApp() {
       try {
         const cloud = await fb.pullCloudSnapshot(user.uid);
         storage.importBackup(cloud);
-        customTests = storage.getTests();
+        customTests = (storage.getTests() || []).map((t) => ({
+          ...t,
+          questions: sanitizeQuestions(t.questions)
+        }));
         const prefs = cloud?.prefs;
         if (prefs?.exam) applyExam(prefs.exam);
         if (prefs?.examLang) examLang.value = prefs.examLang;
