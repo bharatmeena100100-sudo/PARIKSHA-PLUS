@@ -398,29 +398,56 @@ export async function extractPdfPagesText(
           });
         }
 
-        positionedItems.sort((a, b) => {
-          const yDelta = b.y - a.y;
-          return Math.abs(yDelta) > 2.5 ? yDelta : a.x - b.x || a.streamOrder - b.streamOrder;
-        });
+        // Detect a strong vertical gutter before changing reading order.
+        // Pages without a clear gutter retain the normal top-to-bottom order.
+        const pageWidth = Number(page.view?.[2] || 0) - Number(page.view?.[0] || 0);
+        let columnSplit = null;
+        if (pageWidth > 0 && positionedItems.length >= 12) {
+          const xPositions = positionedItems.map(item => item.x).sort((a, b) => a - b);
+          let largestGap = 0;
+          for (let index = 1; index < xPositions.length; index += 1) {
+            const gap = xPositions[index] - xPositions[index - 1];
+            const leftCount = index;
+            const rightCount = xPositions.length - index;
+            if (
+              gap > largestGap &&
+              gap >= pageWidth * 0.085 &&
+              leftCount >= positionedItems.length * 0.15 &&
+              rightCount >= positionedItems.length * 0.15
+            ) {
+              largestGap = gap;
+              columnSplit = (xPositions[index] + xPositions[index - 1]) / 2;
+            }
+          }
+        }
 
         const lineBuckets = [];
         for (const item of positionedItems) {
           const tolerance = Math.max(2.5, Math.min(6, item.height * 0.45));
-          let line = lineBuckets.find(candidate => Math.abs(candidate.y - item.y) <= tolerance);
+          const column = columnSplit !== null && item.x >= columnSplit ? 1 : 0;
+          let line = lineBuckets.find(candidate =>
+            candidate.column === column && Math.abs(candidate.y - item.y) <= tolerance
+          );
           if (!line) {
-            line = { y: item.y, items: [] };
+            line = { y: item.y, column, items: [] };
             lineBuckets.push(line);
           }
           line.items.push(item);
         }
 
-        const normalizedLines = lineBuckets
-          .sort((a, b) => b.y - a.y)
+        // Read the left column fully before the right column only when the
+        // page has a sufficiently strong gutter; otherwise preserve usual order.
+        const orderedLines = lineBuckets.sort((a, b) => {
+          if (columnSplit !== null && a.column !== b.column) return a.column - b.column;
+          return b.y - a.y;
+        });
+
+        const normalizedLines = orderedLines
           .map(line => line.items
             .sort((a, b) => a.x - b.x || a.streamOrder - b.streamOrder)
             .map(item => item.text)
             .join(" ")
-            .replace(/\s+/g, " ")
+            .replace(/\\s+/g, " ")
             .trim())
           .filter(Boolean);
 
