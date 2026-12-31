@@ -69,7 +69,7 @@ function normalizeAnswer(rawAnswer, options) {
 
 const META_QUESTION = /\b(in|from|according to|as per) (the |this )?(given |uploaded |provided )?(pdf|document|file|passage)\b|which page|page (no\.?|number)|table of contents|uploaded file|(पीडीएफ|PDF) (में|के अनुसार)|किस (पेज|पृष्ठ)/i;
 
-const FRONT_MATTER_QUESTION = /\bsyllabus\b|\bbook index\b|\bwhich chapter\b|\bin the book\b|\btopics? (is|are) (included|listed|covered)\b|पुस्तक में|पाठ्यक्रम|अनुक्रमणिका|किस अध्याय/i;
+const FRONT_MATTER_QUESTION = /\bsyllabus\b|\bcurricul\w*|\bgeographical outline\b|\bspecified (for|in) (the )?(study|exam)|\bbook index\b|\bwhich chapter\b|\bin the book\b|\btopics? (is|are) (included|listed|covered)\b|पुस्तक में|पाठ्यक्रम|अनुक्रमणिका|किस अध्याय/i;
 
 // Keeps sections and topics together, in order of first appearance.
 function groupByTopic(items) {
@@ -90,6 +90,7 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
   for (const q of items) {
     if (!q || typeof q.question !== "string" || !q.question.trim()) continue;
     if (META_QUESTION.test(q.question) || FRONT_MATTER_QUESTION.test(q.question)) continue;
+    if (FRONT_MATTER_QUESTION.test(String(q.explanation || ""))) continue;
     const options = normalizeOptions(q.options);
     if (!options || options.some((o) => !o.text)) continue;
 
@@ -102,7 +103,7 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
     const snippet = isLegacyHindi(rawSnippet) ? "" : rawSnippet;
 
     valid.push({
-      question: q.question.trim(),
+      question: q.question.trim().replace(/([a-z]ic)ai\b/g, "$1al"),
       section: String(q.section || "Technical").trim(),
       topic: String(q.topic || fallbackMeta.exam || "General").trim(),
       difficulty: ["easy", "moderate", "tricky"].includes(String(q.difficulty || "").toLowerCase())
@@ -234,7 +235,9 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     "Test subject knowledge only. Never ask about the syllabus, index, chapter list, book, coaching institute or addresses.",
     "At most " + easyMax + " easy questions. Mix statement-based, assertion-reason and matching questions; add numerical or IS-code questions only where the context supports them.",
     "Some context may be Hindi in a legacy KrutiDev font. Decode it and write all output, including snippet, in Unicode Devanagari or English. Never romanise Hindi.",
-    "Use one section and topic name consistently for related questions."
+    "Use one section and topic name consistently for related questions.",
+    "In exam or PYQ mode, ask applied technical and specific factual questions at the real exam level, not what a chapter or outline includes.",
+    "Write Assertion (A) and Reason (R) on separate lines."
   ].join("\n");
 
   const pass1Prompt = [
