@@ -81,7 +81,7 @@ export function isNoiseLine(line) {
 export function isLegacyHindi(text) {
   const value = String(text || "");
   const hits =
-    value.match(/(^|\s)(gS|gSa|dks|esa|vkSj|ds|dk|dh|Fkk|FkkA)(?=\s|$)/g) || [];
+    value.match(/(?:ikB~?;?Øe|izeq[k|Hkw&|foHkkx|jktLFkku|tyok;q|izns'k|vkSj|gSa?|dks|esa|ds|dk|dh|FkkA?)/gi) || [];
 
   return hits.length >= 2;
 }
@@ -278,7 +278,8 @@ function calculatePageQuality(text) {
     brokenGlyphRatio: chars
       ? Number((replacementChars / chars).toFixed(3))
       : 0,
-    usable: readableChars >= 40 && replacementChars / Math.max(chars, 1) < 0.08
+    legacyHindi: isLegacyHindi(value),
+    usable: readableChars >= 40 && replacementChars / Math.max(chars, 1) < 0.08 && !isLegacyHindi(value)
   };
 }
 
@@ -428,7 +429,7 @@ export async function extractPdfPagesText(
         const nativeByPage = new Map(cleanedPages.map((page) => [page.page, page]));
         for (const ocrPage of ocrPages) {
           const native = nativeByPage.get(ocrPage.page);
-          if (!native || String(native.text || "").length < 60) nativeByPage.set(ocrPage.page, ocrPage);
+          if (!native || String(native.text || "").length < 60 || isLegacyHindi(native.text)) nativeByPage.set(ocrPage.page, ocrPage);
         }
         cleanedPages = [...nativeByPage.values()].sort((a, b) => a.page - b.page);
       } catch {
