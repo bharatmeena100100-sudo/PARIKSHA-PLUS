@@ -316,8 +316,8 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress) {
         if (!context) throw new Error("Canvas unavailable");
         await page.render({ canvasContext: context, viewport }).promise;
         const result = await worker.recognize(canvas);
-        const text = String(result?.data?.text || "").replace(/\s+/g, " ").trim();
-        if (text.length >= 35) pages.push({ page: pageNumber, text: text.normalize("NFC"), ocr: true });
+        const text = String(result?.data?.text || "").replace(/\s+/g, " ").trim().normalize("NFC");
+        if (calculatePageQuality(text).usable) pages.push({ page: pageNumber, text, ocr: true });
         else failed.push(pageNumber);
         canvas.width = 0;
         canvas.height = 0;
@@ -446,9 +446,13 @@ export async function extractPdfPagesText(
         ocrPages = ocrResult.pages;
         ocrFailedPages = ocrResult.failed;
         const nativeByPage = new Map(cleanedPages.map((page) => [page.page, page]));
+        const qualityByPage = new Map(pageQuality.map((page) => [page.page, page]));
         for (const ocrPage of ocrPages) {
           const native = nativeByPage.get(ocrPage.page);
-          if (!native || String(native.text || "").length < 60 || isLegacyHindi(native.text)) nativeByPage.set(ocrPage.page, ocrPage);
+          const nativeQuality = qualityByPage.get(ocrPage.page);
+          if (!native || !nativeQuality?.usable || String(native.text || "").length < 60) {
+            nativeByPage.set(ocrPage.page, ocrPage);
+          }
         }
         cleanedPages = [...nativeByPage.values()].sort((a, b) => a.page - b.page);
       } catch {
