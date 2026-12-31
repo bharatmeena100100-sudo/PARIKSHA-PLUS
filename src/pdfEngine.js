@@ -43,23 +43,48 @@ export function parsePageRange(rangeStr, totalPages) {
   return { start, end };
 }
 
+// Drops running headers/footers, page markers, contents lines and URLs.
+function cleanPages(raw) {
+  const norm = (l) => l.toLowerCase().replace(/\d+/g, "#");
+  const isEdge = (i, n) => i < 2 || i >= n - 2;
+  const seen = new Map();
+  for (const { lines } of raw) {
+    const edges = new Set(lines.filter((_, i) => isEdge(i, lines.length)).map(norm));
+    for (const k of edges) seen.set(k, (seen.get(k) || 0) + 1);
+  }
+  const limit = Math.max(3, Math.ceil(raw.length * 0.6));
+  return raw
+    .map(({ page, lines }) => ({
+      page,
+      text: lines
+        .filter((l, i) => !(isEdge(i, lines.length) && seen.get(norm(l)) >= limit))
+        .filter((l) => !/^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i.test(l) && !/\.{4,}\s*\d+$/.test(l))
+        .join(" ")
+        .replace(/(https?:\/\/|www\.)\S+/gi, "")
+        .trim()
+    }))
+    .filter((p) => p.text);
+}
+
 export async function extractPdfPagesText(file, rangeText = "Pages 1–20") {
   const buffer = await file.arrayBuffer();
   const doc = await pdfjsLib.getDocument({ data: buffer }).promise;
   const totalPages = doc.numPages || 1;
   const { start, end } = parsePageRange(rangeText, totalPages);
 
-  const pages = [];
+  const raw = [];
   for (let p = start; p <= end; p += 1) {
     const page = await doc.getPage(p);
     const content = await page.getTextContent();
-    const text = content.items
-      .map((item) => ("str" in item ? item.str : ""))
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (text) pages.push({ page: p, text });
+    const lines = content.items
+      .map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : " ") : ""))
+      .join("")
+      .split("\n")
+      .map((l) => l.replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+    raw.push({ page: p, lines });
   }
+  const pages = cleanPages(raw);
 
   return { totalPages, pages };
 }
