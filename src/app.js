@@ -819,7 +819,16 @@ async function initApp() {
         const cur = pdfs.find((p) => p.id === id);
         const nextRange = window.prompt("Page range (e.g. Pages 1–20):", cur?.range || "");
         if (!nextRange) return;
-        pdfs = await updatePdfRange(pdfs, id, nextRange);
+        const progressText = document.getElementById("pdfProgressText");
+        if (progressText) progressText.textContent = "PDF पेज दोबारा पढ़े जा रहे हैं…";
+        pdfs = await updatePdfRange(pdfs, id, nextRange, {
+          onProgress: (progress) => {
+            if (progressText) progressText.textContent = progress.stage === "ocr"
+              ? "OCR: पेज " + progress.current + "/" + progress.total + " पढ़े जा रहे हैं…"
+              : "PDF: पेज " + progress.current + "/" + progress.total + " पढ़े जा रहे हैं…";
+          }
+        });
+        if (progressText) progressText.textContent = "";
         selectedChapterIds = selectedChapterIds.filter((value) => !value.startsWith(String(id) + ":"));
         cache.saveState({ pdfs: sanitizePdfs(pdfs), selectedChapterIds });
         renderPdfList();
@@ -1015,7 +1024,17 @@ async function initApp() {
       genTestBtn.textContent = "Generating...";
     }
     const targetCount = packSize === "mock" ? 120 : 15;
-    const res = await generateMockQuestions({ exam, mode, count: targetCount, pdfs, apiKey, examLang: document.getElementById("examLang")?.value, selectedChapterIds });
+    const res = await generateMockQuestions({
+      exam, mode, count: targetCount, pdfs, apiKey,
+      examLang: document.getElementById("examLang")?.value,
+      selectedChapterIds,
+      onProgress: (progress) => {
+        if (!genTestBtn) return;
+        genTestBtn.textContent = progress.stage === "quality-review"
+          ? "Reviewing " + progress.current + "/" + progress.total
+          : "AI Batch " + progress.current + "/" + progress.total;
+      }
+    });
     if (genTestBtn) {
       genTestBtn.disabled = false;
       genTestBtn.textContent = I18N[lang]?.genTest || "Generate Test";
