@@ -61,7 +61,8 @@ export function goToQuestion(session, targetIndex) {
   return {
     ...session,
     index: clampedIdx,
-    questionSec: 0,
+    // resume this question's own clock
+    questionSec: Number(session.questionTimes?.[nextQ?.id] || 0),
     visited
   };
 }
@@ -259,6 +260,12 @@ export function buildAttemptAnalytics(session) {
     topicBreakdown,
     submittedAt: new Date().toISOString()
   };
+}
+
+export function formatMark(value) {
+  const n = Number(value) || 0;
+  if (Math.abs(Math.abs(n) - 1 / 3) < 0.004) return (n < 0 ? "-" : "+") + "1/3";
+  return (n > 0 ? "+" : "") + Number(n.toFixed(2));
 }
 
 export function formatHms(totalSec) {
