@@ -44,3 +44,5 @@ jobs:
 # Include progress callback integration in the branch syntax check.
 
 # Verify legacy-font OCR routing changes.
+
+# Verify coordinate-based PDF line extraction and final regex correction.
