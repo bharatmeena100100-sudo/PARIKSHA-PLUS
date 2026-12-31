@@ -141,8 +141,10 @@ function getAllPages(pdfs, selectedChapterIds = []) {
     const pdfId = String(pdf.id || "pdf_a");
     const selectedForPdf = selectedChapterIds.filter(id => id.startsWith(pdfId + ":"));
     const selected = (pdf?.chapters || []).filter(ch => selectedForPdf.includes(pdfId + ":" + String(ch.id)));
+    // Ignore stale chapter IDs rather than accidentally excluding every page in a PDF.
+    const hasValidSelection = selected.length > 0;
     // Selecting chapters in one PDF must not silently exclude other uploaded PDFs.
-    const pageAllowed = (pageNo) => !selectedForPdf.length || selected.some(ch => pageNo >= Number(ch.startPage || 1) && pageNo <= Number(ch.endPage || Number.MAX_SAFE_INTEGER));
+    const pageAllowed = (pageNo) => !hasValidSelection || selected.some(ch => pageNo >= Number(ch.startPage || 1) && pageNo <= Number(ch.endPage || Number.MAX_SAFE_INTEGER));
     for (const page of (pdf?.extractedPages || [])) {
       const pageNo = Number(page?.page) || 1;
       if (!pageAllowed(pageNo)) continue;
