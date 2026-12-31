@@ -571,7 +571,7 @@ export function removePdfById(pdfs, id) {
   return pdfs.filter((item) => item.id !== id);
 }
 
-export async function updatePdfRange(pdfs, id, rangeText) {
+export async function updatePdfRange(pdfs, id, rangeText, options = {}) {
   const trimmed = (rangeText || "").trim();
 
   if (!trimmed) return pdfs;
@@ -590,7 +590,7 @@ export async function updatePdfRange(pdfs, id, rangeText) {
     }
 
     try {
-      const parsed = await extractPdfPagesText(item.file, trimmed);
+      const parsed = await extractPdfPagesText(item.file, trimmed, options);
 
       out.push({
         ...item,
@@ -600,8 +600,8 @@ export async function updatePdfRange(pdfs, id, rangeText) {
         chapters: parsed.chapters,
         pageQuality: parsed.pageQuality,
         statusText: parsed.pages.length
-          ? `${parsed.pages.length}/${parsed.totalPages} pages extracted • ${parsed.chapters.length} chapters detected`
-          : "No readable text — scanned PDF or unsupported font"
+          ? `${parsed.pages.length}/${parsed.totalPages} pages extracted • ${parsed.chapters.length} chapters detected${parsed.diagnostics?.ocrPagesProcessed ? " • OCR " + parsed.diagnostics.ocrPagesProcessed + " pages" : ""}`
+          : "No readable text — scanned PDF or OCR unavailable"
       });
     } catch {
       out.push({
