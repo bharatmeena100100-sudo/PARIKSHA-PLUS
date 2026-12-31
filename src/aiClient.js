@@ -41,6 +41,29 @@ function normalizeAnswer(raw, options) {
   return found?.key || "";
 }
 
+function questionKey(value) {
+  return String(value || "").toLocaleLowerCase().normalize("NFC")
+    .replace(/[०-९]/g, digit => String("०१२३४५६७८९".indexOf(digit)))
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+}
+
+function isDuplicateQuestion(question, existing) {
+  const key = questionKey(question);
+  if (!key) return true;
+  const tokens = new Set(key.split(" ").filter(token => token.length > 1));
+  for (const item of existing) {
+    const otherKey = questionKey(item.question);
+    if (key === otherKey) return true;
+    const otherTokens = new Set(otherKey.split(" ").filter(token => token.length > 1));
+    if (!tokens.size || !otherTokens.size) continue;
+    let common = 0;
+    for (const token of tokens) if (otherTokens.has(token)) common += 1;
+    const similarity = common / (tokens.size + otherTokens.size - common);
+    if (similarity >= 0.92) return true;
+  }
+  return false;
+}
+
 function normalizeQuestion(q, fallback = {}) {
   if (!q || typeof q.question !== "string" || !q.question.trim()) return null;
   if (META_QUESTION.test(q.question) || FRONT_MATTER_QUESTION.test(q.question)) return null;
@@ -64,13 +87,9 @@ function normalizeQuestion(q, fallback = {}) {
 export function validateMcqPayload(items, fallbackMeta = {}) {
   if (!Array.isArray(items)) return [];
   const result = [];
-  const seen = new Set();
   for (const raw of items) {
     const q = normalizeQuestion(raw, fallbackMeta);
-    if (!q) continue;
-    const key = q.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (!q || isDuplicateQuestion(q.question, result)) continue;
     result.push(q);
   }
   return result;
@@ -84,7 +103,6 @@ function validateBatchPayload(items, batch, examName) {
     text: String(page.text || "").replace(/\s+/g, " ").trim().toLowerCase()
   }));
   const result = [];
-  const seen = new Set();
   for (const raw of items) {
     const question = normalizeQuestion(raw, { exam: examName });
     if (!question) continue;
@@ -95,9 +113,7 @@ function validateBatchPayload(items, batch, examName) {
     if (snippet.length < 12) continue;
     const source = candidates.find(page => page.page === pageNumber && page.text.includes(snippet));
     if (!source) continue;
-    const key = question.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (isDuplicateQuestion(question.question, result)) continue;
     question.note_ref = { pdf_id: source.pdfId, page_no: question.sourcePage, snippet: question.snippet };
     result.push(question);
   }
@@ -113,7 +129,6 @@ function validateReviewedPayload(items, sourcePages, examName) {
     text: String(page.text || "").replace(/\s+/g, " ").trim().toLowerCase()
   }));
   const result = [];
-  const seen = new Set();
   for (const raw of items) {
     const question = normalizeQuestion(raw, { exam: examName });
     if (!question) continue;
@@ -126,9 +141,7 @@ function validateReviewedPayload(items, sourcePages, examName) {
       page.pdfId === pdfId && page.page === pageNumber && page.text.includes(snippet)
     );
     if (!source) continue;
-    const key = question.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (isDuplicateQuestion(question.question, result)) continue;
     question.note_ref = { pdf_id: source.pdfId, page_no: question.sourcePage, snippet: question.snippet };
     result.push(question);
   }
