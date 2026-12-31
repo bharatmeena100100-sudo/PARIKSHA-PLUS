@@ -425,8 +425,12 @@ export async function extractPdfPagesText(
         const ocrResult = await recognizeScannedPages(doc, ocrTargets, options.onProgress);
         ocrPages = ocrResult.pages;
         ocrFailedPages = ocrResult.failed;
-        const known = new Set(cleanedPages.map((page) => page.page));
-        cleanedPages = [...cleanedPages, ...ocrPages.filter((page) => !known.has(page.page))].sort((a, b) => a.page - b.page);
+        const nativeByPage = new Map(cleanedPages.map((page) => [page.page, page]));
+        for (const ocrPage of ocrPages) {
+          const native = nativeByPage.get(ocrPage.page);
+          if (!native || String(native.text || "").length < 60) nativeByPage.set(ocrPage.page, ocrPage);
+        }
+        cleanedPages = [...nativeByPage.values()].sort((a, b) => a.page - b.page);
       } catch {
         // Keep native PDF text; OCR failure is exposed in diagnostics below.
       }
