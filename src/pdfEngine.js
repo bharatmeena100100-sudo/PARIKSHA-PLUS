@@ -29,8 +29,23 @@ function splitPagesFromText(rawText) {
   return pages;
 }
 
-async function extractTextFromFile(file) {
-  if (!file) return [];
+function detectPdfPageCount(latinText) {
+  if (!latinText) return 0;
+  const pageMatches = latinText.match(/\/Type\s*\/Page\b(?!\s*s)/g);
+  if (pageMatches && pageMatches.length > 0) {
+    return pageMatches.length;
+  }
+  const countMatches = [...latinText.matchAll(/\/Count\s+(\d+)/g)]
+    .map((m) => Number(m[1]))
+    .filter((n) => Number.isFinite(n) && n > 0 && n < 5000);
+  if (countMatches.length) {
+    return Math.max(...countMatches);
+  }
+  return 0;
+}
+
+async function extractFromFile(file) {
+  if (!file) return { pages: [], detectedPageCount: 0 };
   const name = String(file.name || "").toLowerCase();
   const isTextLike =
     file.type?.startsWith("text/") ||
@@ -41,21 +56,32 @@ async function extractTextFromFile(file) {
 
   if (isTextLike && typeof file.text === "function") {
     const raw = await file.text();
-    return splitPagesFromText(raw);
+    const pages = splitPagesFromText(raw);
+    return { pages, detectedPageCount: pages.length };
   }
 
   if (typeof file.arrayBuffer === "function") {
     const buf = await file.arrayBuffer();
     const bytes = new Uint8Array(buf);
     const latin = new TextDecoder("latin1").decode(bytes);
+    const detectedPageCount = detectPdfPageCount(latin);
+
     const matches = [...latin.matchAll(/\(([^()\\]{4,240})\)/g)]
       .map((m) => m[1].replace(/\\[nrt()\\]/g, " ").trim())
       .filter((t) => /[A-Za-z0-9\u0900-\u097f]{3,}/.test(t));
-    if (matches.length) {
-      return splitPagesFromText(matches.join(" "));
+    const joined = matches.join(" ").trim();
+    const readableChars = (joined.match(/[A-Za-z\u0900-\u097f]/g) || []).length;
+
+    if (readableChars >= 120) {
+      const pages = splitPagesFromText(joined);
+      return {
+        pages,
+        detectedPageCount: detectedPageCount || pages.length
+      };
     }
+    return { pages: [], detectedPageCount };
   }
-  return [];
+  return { pages: [], detectedPageCount: 0 };
 }
 
 export async function addPdfFile(pdfs = [], file) {
@@ -63,8 +89,8 @@ export async function addPdfFile(pdfs = [], file) {
   if (current.length >= MAX_PDFS) {
     return { ok: false, pdfs: current, message: "Maximum 3 PDFs allowed." };
   }
-  const extractedPages = await extractTextFromFile(file);
-  const pageCount = Math.max(1, extractedPages.length || 1);
+  const { pages: extractedPages, detectedPageCount } = await extractFromFile(file);
+  const pageCount = detectedPageCount || extractedPages.length || 1;
   const sourceLabel = LABELS[current.length] || `PDF ${current.length + 1}`;
   const entry = {
     id: `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -74,7 +100,9 @@ export async function addPdfFile(pdfs = [], file) {
     sourceLabel,
     file,
     extractedPages,
-    statusText: extractedPages.length ? `${extractedPages.length}p text ready` : "Scanned/binary PDF — text limited"
+    statusText: extractedPages.length
+      ? `${extractedPages.length} chunks text ready`
+      : "Scanned/image PDF — .txt या छोटा text PDF दें"
   };
   return { ok: true, pdfs: [...current, entry] };
 }
