@@ -1,3 +1,6 @@
+import { formatMark } from "./testEngine.js";
+import { formatQuestionText } from "./ui.js";
+import { isLegacyHindi } from "./pdfEngine.js";
 import { I18N, tr, watchTranslations } from "./i18n.js";
 import * as storage from "./storage.js";
 import { registerBlueprint, computeExamCountdown, resolveExamBlueprint, getBlueprint } from "./examBlueprint.js";
@@ -185,7 +188,7 @@ async function initApp() {
       questionCount: launchPayload.questions.length
     });
     const pos = profile.marking?.correct ?? 1;
-    const neg = Number((profile.marking?.wrong ?? -0.25).toFixed(2));
+    const neg = formatMark(profile.marking?.wrong ?? -0.25);
 
     const titleEl = document.getElementById("preExamTitle");
     const detailsEl = document.getElementById("preExamDetails");
@@ -196,7 +199,7 @@ async function initApp() {
         <div class="kpi-grid">
           <div class="kpi-card"><div class="kpi-val">${launchPayload.questions.length}</div><div class="mode-sub">Questions</div></div>
           <div class="kpi-card"><div class="kpi-val">${Math.ceil(durationSec / 60)}m</div><div class="mode-sub">Duration</div></div>
-          <div class="kpi-card"><div class="kpi-val">+${pos}/${neg}</div><div class="mode-sub">Marking</div></div>
+          <div class="kpi-card"><div class="kpi-val">+${pos} / ${neg}</div><div class="mode-sub">Marking</div></div>
         </div>
         <p class="mode-sub">• ऊपर ⋮ आइकॉन से Question Palette खुलेगा (डिफ़ॉल्ट में बंद)।</p>
         <p class="mode-sub" style="margin-top:6px">• समय समाप्त होने पर परीक्षा अपने-आप सबमिट होगी।</p>
@@ -557,7 +560,7 @@ async function initApp() {
     const profile = getExamProfile(exam);
     const markingBadge = document.getElementById("markingBadge");
     if (markingBadge) {
-      markingBadge.textContent = `+${profile.marking?.correct ?? 1} / ${profile.marking?.wrong ?? -0.25}`;
+      markingBadge.textContent = `${formatMark(profile.marking?.correct ?? 1)} / ${formatMark(profile.marking?.wrong ?? -0.25)}`;
     }
 
     const slowBadge = Number(session.questionSec || 0) >= Number(session.slowThresholdSec || 90) ? " • 90s+" : "";
@@ -568,7 +571,7 @@ async function initApp() {
     }
 
     const qTitle = player.querySelector(".mode-card .mode-title");
-    if (qTitle) qTitle.textContent = q.question;
+    if (qTitle) qTitle.textContent = formatQuestionText(q.question);
 
     const picked = session.answers[q.id];
     const cards = [...player.querySelectorAll(".opt-card")];
@@ -596,7 +599,7 @@ async function initApp() {
       const expText = q.explanation
         ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${escapeHtml(q.explanation)}</p>`
         : "";
-      snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage || "")}</span><p class="mode-sub" style="margin-top:8px">${escapeHtml(q.snippet || "")}</p>${expText}`;
+      snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage || "")}</span><p class="mode-sub" style="margin-top:8px">${escapeHtml((isLegacyHindi(q.snippet) ? "" : q.snippet) || "")}</p>${expText}`;
     }
 
     const prevBtn = document.getElementById("prevQuestionBtn");
@@ -631,7 +634,9 @@ async function initApp() {
     storage.upsertMistakesFromSession(session, analytics, { exam });
 
     customTests = customTests.map((t) =>
-      t.id === session.activeTestId ? { ...t, status: `Score ${analytics.score} (${analytics.accuracy}%)` } : t
+      t.id === session.activeTestId ? { ...t, status: lang === "en"
+          ? `Score: ${analytics.score}/${analytics.totalQuestions} · Accuracy: ${analytics.accuracy}%`
+          : `स्कोर: ${analytics.score}/${analytics.totalQuestions} · सटीकता: ${analytics.accuracy}%` } : t
     );
     storage.saveTests(customTests);
     renderCustomTests();
