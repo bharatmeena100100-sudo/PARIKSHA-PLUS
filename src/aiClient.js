@@ -185,7 +185,10 @@ export function buildCoverageBatches(pages, requestedCount) {
     Math.ceil(requestedCount / 10),
     Math.ceil(pages.length / 48)
   );
-  // Never create more batches than source pages: empty partitions silently\n  // discarded question allocations for short PDFs (for example, one page\n  // with a 120-question request).\n  const batchCount = Math.min(pages.length, requestedCount, desiredBatches);
+  // Never create more batches than source pages: empty partitions silently
+  // discarded question allocations for short PDFs (for example, one page
+  // with a 120-question request).
+  const batchCount = Math.min(pages.length, requestedCount, desiredBatches);
   const weights = pages.map(page => Math.min(12000, Math.max(1, String(page.text || "").length)));
   const prefix = [0];
   for (const weight of weights) prefix.push(prefix[prefix.length - 1] + weight);
@@ -236,7 +239,9 @@ export function buildCoverageBatches(pages, requestedCount) {
           excerpt.slice(-lastSize);
       }
       return "[" + p.label + " | PDF page " + p.page + "] " + excerpt;
-    }).join("\n\n");
+    }).join("
+
+");
     batches.push({ context, count, pages: selected });
   }
   return batches;
@@ -257,7 +262,8 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.2 }) {
         });
         if (response.ok) {
           const data = await response.json();
-          return { ok: true, model, text: data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n") || "[]" };
+          return { ok: true, model, text: data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("
+") || "[]" };
         }
         const body = (await response.text().catch(() => "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
         lastError = "Gemini API " + response.status + " (" + model + "): " + body.slice(0, 180);
@@ -279,18 +285,25 @@ export function questionPrompt({ examName, mode, examLang, count, context }) {
   const language = ({ en: "English", hi: "Hindi in Unicode Devanagari", bi: "both Hindi and English for every question, option and explanation" })[examLang] || "English";
   return [
     "You are an expert competitive-exam question setter for " + examName + ".",
-    mode === "pyq"\n      ? "Mode: PYQ-pattern / exam-standard practice. Create " + count + " original questions that match the requested exam\u2019s typical style, structure, difficulty and reasoning demand, using the exam blueprint below. These are NOT actual previous-year questions."\n      : "Mode: Strict PDF-based practice. Create " + count + " original questions directly testing the concepts, facts and explanations in the supplied PDF pages; prioritize precise source-grounded coverage over imitation of an exam pattern.",
+    mode === "pyq"
+      ? "Mode: PYQ-pattern / exam-standard practice. Create " + count + " original questions that match the requested exam\u2019s typical style, structure, difficulty and reasoning demand, using the exam blueprint below. These are NOT actual previous-year questions."
+      : "Mode: Strict PDF-based practice. Create " + count + " original questions directly testing the concepts, facts and explanations in the supplied PDF pages; prioritize precise source-grounded coverage over imitation of an exam pattern.",
     buildBlueprintPromptContext(examName),
     "Write in " + language + ".",
     "Use only facts and concepts supported by the supplied source context. Do not invent facts, dates, values, standards, formulas or answer keys.",
     "Test subject knowledge, not the PDF, its page numbers, institute, syllabus, index, headings or promotional material.",
-    mode === "pyq"\n      ? "Use exam-like formats such as conceptual, application, statement-based, match/sequence or analytical questions when appropriate for the blueprint and supported by the PDF. Do not introduce outside facts just to imitate an exam."\n      : "Use clear direct, conceptual and application questions appropriate to the source material. Use numerical questions only when source context supports the required data/formula.",
+    mode === "pyq"
+      ? "Use exam-like formats such as conceptual, application, statement-based, match/sequence or analytical questions when appropriate for the blueprint and supported by the PDF. Do not introduce outside facts just to imitate an exam."
+      : "Use clear direct, conceptual and application questions appropriate to the source material. Use numerical questions only when source context supports the required data/formula.",
     "Each question must have 4 options unless the exam blueprint explicitly requires 5. Exactly one correct answer. Distractors must be plausible and unambiguous.",
     "Set sourcePage to the exact PDF page number shown beside the evidence used. Include a short verbatim snippet from that same page. If evidence is insufficient, do not create that question.",
     "Do not claim these are actual previous-year questions. They are new exam-standard practice questions in the requested pattern.",
     "Return ONLY a JSON array with fields: section, topic, difficulty (easy|moderate|tricky), question, options ([{key,text}]), answer (A/B/C/D/E), explanation, sourcePage, snippet.",
-    "SOURCE CONTEXT:\n" + context
-  ].join("\n\n");
+    "SOURCE CONTEXT:
+" + context
+  ].join("
+
+");
 }
 
 export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, examLang = "en", enableQaPass = true, selectedChapterIds = [], onProgress }) {
@@ -341,7 +354,9 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
       const qaPrompt = [
         "Review these exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Return only a JSON array in the same schema.",
         JSON.stringify(slice)
-      ].join("\n\n");
+      ].join("
+
+");
       const qa = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.05 });
       if (!qa.ok) { qaCompleted = false; break; }
       try {
