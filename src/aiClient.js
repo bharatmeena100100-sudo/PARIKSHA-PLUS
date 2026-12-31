@@ -80,7 +80,7 @@ function getAllPages(pdfs, selectedChapterIds = []) {
   const pages = [];
   for (const pdf of (pdfs || []).slice(0, 3)) {
     const selected = (pdf?.chapters || []).filter(ch => selectedChapterIds.includes(String(pdf.id || "pdf_a") + ":" + String(ch.id)));
-    const pageAllowed = (pageNo) => !selectedChapterIds.length || !selected.length || selected.some(ch => pageNo >= Number(ch.startPage || 1) && pageNo <= Number(ch.endPage || Number.MAX_SAFE_INTEGER));
+    const pageAllowed = (pageNo) => !selectedChapterIds.length || selected.some(ch => pageNo >= Number(ch.startPage || 1) && pageNo <= Number(ch.endPage || Number.MAX_SAFE_INTEGER));
     for (const page of (pdf?.extractedPages || [])) {
       const pageNo = Number(page?.page) || 1;
       if (!pageAllowed(pageNo)) continue;
