@@ -1052,9 +1052,9 @@ document.addEventListener("DOMContentLoaded", () => {
     console.error("App init failed:", err);
   });
 });
-```[cite: 5]
+```[cite: 4, 5]
 
-### `src/storage.js` (पूरा कोड — बिना बदलाव)
+### 2. `src/storage.js` (पूरा कोड)
 
 ```js
 // IndexedDB with localStorage fallback. Invalid records are refused, never thrown.
@@ -1266,4 +1266,8 @@ export function upsertMistakesFromSession(session, analytics, testMeta = {}) {
   safeWriteJson(STORAGE_KEYS.mistakes, next);
   return next;
 }
-```[cite: 6]
+```[cite: 5]
+
+### अपलोड के बाद
+* `Ctrl + Shift + R` से हार्ड रिफ्रेश करें और DevTools Console में देख लें कि `SyntaxError` हट गया हो[cite: 8]।
+* रिफ्रेश के बाद **Ghost PDF** हट जाना चाहिए और नया PDF अपलोड करके टेस्ट जनरेट होना चाहिए[cite: 4]।
