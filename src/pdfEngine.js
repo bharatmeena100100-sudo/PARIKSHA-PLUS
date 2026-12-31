@@ -405,7 +405,7 @@ async function createOcrWorker() {
   });
 }
 
-async function recognizeScannedPages(doc, pageNumbers, onProgress) {
+async function recognizeScannedPages(doc, pageNumbers, onProgress, signal) {
   if (!pageNumbers.length) return { pages: [], failed: [] };
   let worker;
   const pages = [];
@@ -413,6 +413,7 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress) {
   try {
     worker = await createOcrWorker();
     for (let index = 0; index < pageNumbers.length; index += 1) {
+      if (signal?.aborted) throw new Error("PDF extraction cancelled");
       const pageNumber = pageNumbers[index];
       let page;
       let recovered = null;
@@ -422,6 +423,7 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress) {
         // Retry only weak OCR results at a higher render resolution. This
         // costs extra time only on difficult pages and can recover small print.
         for (const scale of [1.65, 2.2]) {
+          if (signal?.aborted) throw new Error("PDF extraction cancelled");
           let canvas;
           try {
             const viewport = page.getViewport({ scale });
@@ -441,7 +443,8 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress) {
               recovered = { page: pageNumber, text, lines, ocr: true, ocrScale: scale };
               break;
             }
-          } catch {
+          } catch (error) {
+            if (signal?.aborted) throw new Error("PDF extraction cancelled");
             // A failed first pass should still allow the higher-resolution retry.
           } finally {
             // Release each render buffer before retrying or moving to the next page.
@@ -453,7 +456,8 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress) {
         }
         if (recovered) pages.push(recovered);
         else failed.push(pageNumber);
-      } catch {
+      } catch (error) {
+        if (signal?.aborted) throw new Error("PDF extraction cancelled");
         failed.push(pageNumber);
       } finally {
         page?.cleanup?.();
@@ -605,7 +609,7 @@ export async function extractPdfPagesText(
     let ocrFailedPages = [...ocrTargets];
     if (ocrTargets.length) {
       try {
-        const ocrResult = await recognizeScannedPages(doc, ocrTargets, options.onProgress);
+        const ocrResult = await recognizeScannedPages(doc, ocrTargets, options.onProgress, options.signal);
         ocrPages = ocrResult.pages;
         ocrFailedPages = ocrResult.failed;
         const nativeByPage = new Map(cleanedPages.map((page) => [page.page, page]));
