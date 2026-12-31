@@ -460,7 +460,8 @@ export async function extractPdfPagesText(
       engineVersion: PDF_ENGINE_VERSION,
       diagnostics: {
         pagesProcessed: pageQuality.length,
-        pagesNeedingOcr: ocrFailedPages,\n        ocrPagesProcessed: ocrPages.length,
+        pagesNeedingOcr: ocrFailedPages,
+        ocrPagesProcessed: ocrPages.length,
         lowQualityPages: pageQuality.filter((page) => Number(page.score ?? 0) < 0.2).map((page) => page.page),
         extractedCharacters: cleanedPages.reduce((sum, page) => sum + String(page.text || "").length, 0),
         scannedOrImageHeavy: usablePages === 0 || failedPages.length > Math.max(1, pageQuality.length * 0.25)
