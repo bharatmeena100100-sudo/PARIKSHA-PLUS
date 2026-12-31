@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, detectHeadingChapters, limitChaptersToRange } from "../src/pdfEngine.js";
-import { validateMcqPayload } from "../src/aiClient.js";
+import { validateMcqPayload, buildCoverageBatches } from "../src/aiClient.js";
 
 test("page ranges accept Hindi numerals", () => {
   assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12 });
@@ -66,4 +66,30 @@ test("chapter ranges are clamped to selected PDF pages", () => {
     { id: "b", title: "दूसरा अध्याय", startPage: 11, endPage: 20 }
   ], 6, 15);
   assert.deepEqual(chapters.map(item => [item.startPage, item.endPage]), [[6, 10], [11, 15]]);
+});
+
+
+test("coverage batching never creates empty batches for short PDFs", () => {
+  const pages = [{ pdfId: "a", label: "Short PDF", page: 1, text: "x".repeat(500) }];
+  const batches = buildCoverageBatches(pages, 120);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].pages.length, 1);
+  assert.equal(batches[0].count, 120);
+});
+
+test("coverage batching preserves every source page exactly once", () => {
+  const pages = Array.from({ length: 97 }, (_, index) => ({
+    pdfId: "a", label: "Long PDF", page: index + 1,
+    text: ("Page " + (index + 1) + " content ").repeat(index % 7 + 1)
+  }));
+  const batches = buildCoverageBatches(pages, 40);
+  const covered = batches.flatMap(batch => batch.pages.map(page => page.page));
+  assert.equal(covered.length, pages.length);
+  assert.deepEqual(covered, pages.map(page => page.page));
+  assert.ok(batches.every(batch => batch.pages.length > 0 && batch.count > 0));
+  assert.equal(batches.reduce((sum, batch) => sum + batch.count, 0), 40);
+});
+
+test("coverage batching handles empty input safely", () => {
+  assert.deepEqual(buildCoverageBatches([], 20), []);
 });
