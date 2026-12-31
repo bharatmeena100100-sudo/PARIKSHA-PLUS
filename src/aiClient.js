@@ -76,6 +76,19 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
   return result;
 }
 
+function validateBatchPayload(items, batch, examName) {
+  const allowed = new Map(batch.pages.map(page => [Number(page.page), String(page.text || "").replace(/\\s+/g, " ").trim().toLowerCase()]));
+  return validateMcqPayload(items, { exam: examName }).filter(question => {
+    const match = String(question.sourcePage || "").match(/\\d+/g);
+    if (!match?.length) return false;
+    const pageNumber = Number(match[match.length - 1]);
+    const sourceText = allowed.get(pageNumber);
+    if (!sourceText) return false;
+    const snippet = String(question.snippet || "").replace(/\\s+/g, " ").trim().toLowerCase();
+    return snippet.length >= 12 && sourceText.includes(snippet);
+  });
+}
+
 function getAllPages(pdfs, selectedChapterIds = []) {
   const pages = [];
   for (const pdf of (pdfs || []).slice(0, 3)) {
@@ -183,7 +196,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     }
     models.push(response.model);
     try {
-      const normalized = validateMcqPayload(extractJsonArray(response.text), { exam: examName, pdfId: batch.pages[0]?.pdfId, defaultPage: "PDF p." + (batch.pages[0]?.page || 1) });
+      const normalized = validateBatchPayload(extractJsonArray(response.text), batch, examName);
       allQuestions.push(...normalized);
     } catch {
       failedBatches++;
@@ -217,9 +230,15 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
   }
 
   const finalItems = unique.slice(0, requestedCount);
+  const examMarking = getBlueprint(examName).marking || { correct: 1, wrong: -1 / 3 };
+  const formatMark = value => {
+    const number = Number(value);
+    return Math.abs(number + 1 / 3) < 0.005 ? "-1/3" : String(Number(number.toFixed(2)));
+  };
+  const markingLabel = "+" + formatMark(examMarking.correct) + " / " + formatMark(examMarking.wrong);
   const questions = finalItems.map((q, index) => ({
     id: "q_" + Date.now() + "_" + index, number: "Q." + (index + 1) + "/" + finalItems.length,
-    marking: examName === "SSC JE" ? "+1 / -0.25" : "+1 / -1/3",
+    marking: markingLabel,
     section: q.section, topic: q.topic, difficulty: q.difficulty, question: q.question,
     options: q.options, answer: q.answer, explanation: q.explanation,
     sourcePage: q.sourcePage, snippet: q.snippet, note_ref: q.note_ref
