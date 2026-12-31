@@ -43,24 +43,54 @@ export function parsePageRange(rangeStr, totalPages) {
   return { start, end };
 }
 
-// Drops running headers/footers, page markers, contents lines and URLs.
-function cleanPages(raw) {
+const PHONE = /(\+91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/;
+const CONTACT = /(https?:\/\/|www\.)\S+|\S+@\S+\.\w+/gi;
+const STREET = /\b(vihar|chauraha|bypass|colony|floor|plot no|shop no|opp\.)/i;
+const PLACE = /\b(vihar|chauraha|bypass|colony|floor|nagar|road|marg|circle|near|jaipur|jodhpur|kota|sikar)\b|\b3\d{5}\b/gi;
+const BANNER = /\b(classes|coaching|academy)\b/i;
+const FRONT_HEADING = /^(syllabus|index|contents|table of contents|विषय[\s-]*सूची|अनुक्रमणिका|पाठ्यक्रम|fo"k; lwph|vuqØef.kdk|ikBîØe)\b/i;
+
+// Short lines only, so a long line of real content is never dropped whole.
+export function isNoiseLine(line) {
+  if (line.length > 160) return false;
+  if (PHONE.test(line)) return true;
+  if (STREET.test(line) && (line.match(PLACE) || []).length >= 2) return true;
+  return line.length < 80 && BANNER.test(line);
+}
+
+// KrutiDev-style legacy Hindi fonts extract as Latin gibberish.
+export function isLegacyHindi(text) {
+  const hits = String(text || "").match(/(^|\s)(gS|gSa|dks|esa|vkSj|ds|dk|dh|Fkk|FkkA)(?=\s|$)/g) || [];
+  return hits.length >= 2;
+}
+
+// Syllabus / index pages near the start of a book.
+function isFrontMatter({ page, lines }) {
+  if (page > 10) return false;
+  if (lines.slice(0, 5).some((l) => FRONT_HEADING.test(l))) return true;
+  const numbered = lines.filter((l) => /\D\s\d{1,3}(\s*[-–]\s*\d{1,3})?$/.test(l)).length;
+  return lines.length >= 8 && numbered / lines.length >= 0.4;
+}
+
+// Drops running headers/footers, coaching banners, addresses, contact details and front matter.
+export function cleanPages(raw) {
   const norm = (l) => l.toLowerCase().replace(/\d+/g, "#");
-  const isEdge = (i, n) => i < 2 || i >= n - 2;
   const seen = new Map();
   for (const { lines } of raw) {
-    const edges = new Set(lines.filter((_, i) => isEdge(i, lines.length)).map(norm));
-    for (const k of edges) seen.set(k, (seen.get(k) || 0) + 1);
+    for (const k of new Set(lines.map(norm))) seen.set(k, (seen.get(k) || 0) + 1);
   }
-  const limit = Math.max(3, Math.ceil(raw.length * 0.6));
-  return raw
+  const limit = Math.max(3, Math.ceil(raw.length * 0.5));
+  const body = raw.filter((p) => !isFrontMatter(p));
+  return (body.length ? body : raw)
     .map(({ page, lines }) => ({
       page,
       text: lines
-        .filter((l, i) => !(isEdge(i, lines.length) && seen.get(norm(l)) >= limit))
+        .filter((l) => !(l.length < 100 && seen.get(norm(l)) >= limit))
+        .filter((l) => !isNoiseLine(l))
         .filter((l) => !/^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i.test(l) && !/\.{4,}\s*\d+$/.test(l))
         .join(" ")
-        .replace(/(https?:\/\/|www\.)\S+/gi, "")
+        .replace(CONTACT, "")
+        .normalize("NFC")
         .trim()
     }))
     .filter((p) => p.text);
