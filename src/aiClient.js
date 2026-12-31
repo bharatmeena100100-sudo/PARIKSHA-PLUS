@@ -113,9 +113,9 @@ function buildCoverageBatches(pages, requestedCount) {
     const end = Math.floor((i + 1) * pages.length / batchCount);
     const group = pages.slice(start, Math.max(start + 1, end));
     if (!group.length) continue;
-    const pageBudget = Math.max(1, Math.min(28, Math.ceil(group.length)));
+    const pageBudget = Math.max(1, Math.min(48, Math.ceil(group.length)));
     const selected = group.length <= pageBudget ? group : Array.from({ length: pageBudget }, (_, n) => group[Math.floor(n * group.length / pageBudget)]);
-    const context = selected.map(p => "[" + p.label + " | PDF page " + p.page + "] " + p.text.slice(0, 850)).join("\n\n");
+    const context = selected.map(p => "[" + p.label + " | PDF page " + p.page + "] " + p.text.slice(0, 1300)).join("\n\n");
     const count = Math.min(10, requestedCount - i * 10);
     if (count > 0) batches.push({ context, count, pages: selected });
   }
