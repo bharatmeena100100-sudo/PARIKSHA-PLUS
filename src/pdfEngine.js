@@ -202,7 +202,7 @@ function normalizeChapterMatch(value) {
     .toLocaleLowerCase()
     .normalize("NFC")
     .replace(/[०-९]/g, digit => String("०१२३४५६७८९".indexOf(digit)))
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
 
@@ -213,14 +213,14 @@ function detectTocChapters(rawPages, totalPages) {
   for (const page of rawPages) {
     if (page.page > tocPageLimit) continue;
     for (const rawLine of page.lines) {
-      const line = String(rawLine || "").replace(/\\s+/g, " ").trim();
-      const match = line.match(/^(.{3,100}?)\\s*(?:\\.{2,}|…{2,}|\\s{2,})\\s*([०-९\\d]{1,4})\\s*$/);
-      const simpleMatch = match || line.match(/^(.{3,90}?)\\s+([०-९\\d]{1,4})\\s*$/);
+      const line = String(rawLine || "").replace(/\s+/g, " ").trim();
+      const match = line.match(/^(.{3,100}?)\s*(?:\.{2,}|…{2,}|\s{2,})\s*([०-९\d]{1,4})\s*$/);
+      const simpleMatch = match || line.match(/^(.{3,90}?)\s+([०-९\d]{1,4})\s*$/);
       if (!simpleMatch) continue;
 
       const title = simpleMatch[1]
-        .replace(/^[•▪◦\\-–—\\s]+/, "")
-        .replace(/^(contents|विषय[- ]?सूची|अनुक्रमणिका)\\s*/i, "")
+        .replace(/^[•▪◦\-–—\s]+/, "")
+        .replace(/^(contents|विषय[- ]?सूची|अनुक्रमणिका)\s*/i, "")
         .trim();
       const printedPage = Number(simpleMatch[2].replace(/[०-९]/g, digit => String("०१२३४५६७८९".indexOf(digit))));
       const key = normalizeChapterMatch(title);
