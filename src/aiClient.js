@@ -1,11 +1,12 @@
 import { isLegacyHindi } from "./pdfEngine.js";
 import { buildBlueprintPromptContext, getBlueprint } from "./examBlueprint.js";
 
-export const GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const GEMINI_MODEL = "gemini-2.5-flash";
 const FALLBACK_MODELS = [
-  "gemini-3.5-flash-lite",
   "gemini-2.5-flash",
-  "gemini-2.5-flash-lite"
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+  "gemini-3.5-flash-lite"
 ];
 
 function cleanKey(rawKey) {
@@ -129,13 +130,13 @@ function buildPdfContext(pdfs) {
   const pages = (pdfs || []).slice(0, 3).flatMap((pdf) =>
     (pdf?.extractedPages || []).map((p) => ({ pdf, p }))
   );
-  const count = Math.min(10, pages.length);
+  const count = Math.min(14, pages.length);
   for (let i = 0; i < count; i++) {
     const { pdf, p } = pages[Math.floor((i * pages.length) / count)];
     const text = String(p?.text || "").slice(0, 900);
     if (text) parts.push("[" + (pdf.sourceLabel || "PDF") + " • p." + (p.page || 1) + "] " + text);
   }
-  return parts.join("\n\n").slice(0, 9500);
+  return parts.join("\n\n").slice(0, 12000);
 }
 
 async function callGeminiWithFallback({ key, prompt, temperature = 0.25 }) {
@@ -183,8 +184,7 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.25 }) {
 
       if (res.ok) {
         const data = await res.json();
-        const text =
-          data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
         return { ok: true, model, text };
       }
 
@@ -245,7 +245,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     rules,
     "You are Pass 1 (Exam Question Setter) for " + examName + " (" + (mode || "exam") + " mode).",
     buildBlueprintPromptContext(examName),
-    "Generate " + qCount + " MCQs strictly grounded in the PDF CONTEXT below. " + ({ en: "Write in English.", hi: "Write in Hindi.", bi: "Write every question, option and explanation in both Hindi and English." }[examLang] || "Write in English.") + "",
+    "Generate " + qCount + " MCQs strictly grounded in the PDF CONTEXT below. " + ({ en: "Write in English.", hi: "Write in Hindi.", bi: "Write every question, option and explanation in both Hindi and English." }[examLang] || "Write in English."),
     "Never ask about the document itself (page numbers, file, headings, contents, headers or footers). Ask only about the subject.",
     "Return ONLY a valid JSON array of objects with fields:",
     "section, topic, difficulty (easy|moderate|tricky), question, options ([{key,text}], as many as the blueprint says), answer (option key), explanation, sourcePage, snippet.",
@@ -274,7 +274,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     return { ok: false, reason: "empty", message: "PDF टेक्स्ट से वैध सवाल नहीं बन पाए।" };
   }
 
-  if (enableQaPass) {
+  if (enableQaPass && verifiedItems.length >= 5) {
     const qaPrompt = [
       "You are Pass 2 (Exam QA Reviewer) for " + examName + ".",
       "Review these MCQs: remove weak/duplicate options, fix units/calculations, keep only PDF-grounded items, and ensure topic & explanation are crisp.",
@@ -287,7 +287,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     if (pass2.ok) {
       try {
         const reviewed = validateMcqPayload(extractJsonArray(pass2.text), { exam: examName });
-        if (reviewed.length >= Math.min(4, verifiedItems.length)) {
+        if (reviewed.length >= Math.max(5, Math.floor(verifiedItems.length * 0.7))) {
           verifiedItems = reviewed;
         }
       } catch {
