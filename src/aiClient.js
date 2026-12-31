@@ -116,10 +116,13 @@ function validateBatchPayload(items, batch, examName) {
     const pageNumber = Number(match[match.length - 1]);
     const snippet = String(question.snippet || "").replace(/\s+/g, " ").trim().toLowerCase();
     if (snippet.length < 12) continue;
-    const source = candidates.find(page => page.page === pageNumber && page.text.includes(snippet));
-    if (!source) continue;
+    // Page numbers can repeat across uploaded PDFs. Never attach a citation to
+    // an arbitrary file when the same page/snippet exists in more than one.
+    const sources = candidates.filter(page => page.page === pageNumber && page.text.includes(snippet));
+    const sourcePdfIds = [...new Set(sources.map(page => page.pdfId).filter(Boolean))];
+    if (sourcePdfIds.length !== 1) continue;
     if (isDuplicateQuestion(question.question, result)) continue;
-    question.note_ref = { pdf_id: source.pdfId, page_no: question.sourcePage, snippet: question.snippet };
+    question.note_ref = { pdf_id: sourcePdfIds[0], page_no: question.sourcePage, snippet: question.snippet };
     result.push(question);
   }
   return result;
