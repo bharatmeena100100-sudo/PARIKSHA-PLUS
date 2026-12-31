@@ -1052,4 +1052,3 @@ document.addEventListener("DOMContentLoaded", () => {
     console.error("App init failed:", err);
   });
 });
-```[cite: 3]
