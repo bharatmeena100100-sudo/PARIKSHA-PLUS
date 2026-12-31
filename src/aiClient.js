@@ -1,4 +1,5 @@
-import { buildBlueprintPromptContext } from "./examBlueprint.js";
+import { isLegacyHindi } from "./pdfEngine.js";
+import { buildBlueprintPromptContext, getBlueprint } from "./examBlueprint.js";
 
 export const GEMINI_MODEL = "gemini-3.5-flash-lite";
 const FALLBACK_MODELS = [
@@ -68,13 +69,27 @@ function normalizeAnswer(rawAnswer, options) {
 
 const META_QUESTION = /\b(in|from|according to|as per) (the |this )?(given |uploaded |provided )?(pdf|document|file|passage)\b|which page|page (no\.?|number)|table of contents|uploaded file|(पीडीएफ|PDF) (में|के अनुसार)|किस (पेज|पृष्ठ)/i;
 
+const FRONT_MATTER_QUESTION = /\bsyllabus\b|\bbook index\b|\bwhich chapter\b|\bin the book\b|\btopics? (is|are) (included|listed|covered)\b|पुस्तक में|पाठ्यक्रम|अनुक्रमणिका|किस अध्याय/i;
+
+// Keeps sections and topics together, in order of first appearance.
+function groupByTopic(items) {
+  const sections = new Map();
+  for (const q of items) {
+    if (!sections.has(q.section)) sections.set(q.section, new Map());
+    const topics = sections.get(q.section);
+    if (!topics.has(q.topic)) topics.set(q.topic, []);
+    topics.get(q.topic).push(q);
+  }
+  return [...sections.values()].flatMap((t) => [...t.values()].flat());
+}
+
 export function validateMcqPayload(items, fallbackMeta = {}) {
   if (!Array.isArray(items)) return [];
   const valid = [];
 
   for (const q of items) {
     if (!q || typeof q.question !== "string" || !q.question.trim()) continue;
-    if (META_QUESTION.test(q.question)) continue;
+    if (META_QUESTION.test(q.question) || FRONT_MATTER_QUESTION.test(q.question)) continue;
     const options = normalizeOptions(q.options);
     if (!options || options.some((o) => !o.text)) continue;
 
@@ -83,7 +98,8 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
     const sourcePage = String(
       q.sourcePage || noteRef.page_no || fallbackMeta.defaultPage || "PDF p.1"
     ).trim();
-    const snippet = String(q.snippet || noteRef.snippet || "").trim();
+    const rawSnippet = String(q.snippet || noteRef.snippet || "").trim().normalize("NFC");
+    const snippet = isLegacyHindi(rawSnippet) ? "" : rawSnippet;
 
     valid.push({
       question: q.question.trim(),
@@ -110,15 +126,15 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
 
 function buildPdfContext(pdfs) {
   const parts = [];
-  for (const pdf of (pdfs || []).slice(0, 3)) {
-    if (!Array.isArray(pdf?.extractedPages) || !pdf.extractedPages.length) continue;
-    for (const p of pdf.extractedPages.slice(0, 6)) {
-      const label = pdf.sourceLabel || "PDF";
-      const name = pdf.name || "document.pdf";
-      const pageNum = p?.page || 1;
-      const text = String(p?.text || "").slice(0, 750);
-      if (text) parts.push("[" + label + " • " + name + " • p." + pageNum + "] " + text);
-    }
+  const pages = (pdfs || []).slice(0, 3).flatMap((pdf) =>
+    (pdf?.extractedPages || []).map((p) => ({ pdf, p }))
+  );
+  // sample across the whole range instead of only the first pages
+  const count = Math.min(10, pages.length);
+  for (let i = 0; i < count; i++) {
+    const { pdf, p } = pages[Math.floor((i * pages.length) / count)];
+    const text = String(p?.text || "").slice(0, 900);
+    if (text) parts.push("[" + (pdf.sourceLabel || "PDF") + " • p." + (p.page || 1) + "] " + text);
   }
   return parts.join("\n\n").slice(0, 9500);
 }
@@ -213,7 +229,16 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
   const examName = exam || "RRB JE CBT-2";
   const qCount = Math.max(5, Math.min(Number(count) || 12, 15));
 
+  const easyMax = Math.round((qCount * getBlueprint(examName).difficultyMix.easy) / 100);
+  const rules = [
+    "Test subject knowledge only. Never ask about the syllabus, index, chapter list, book, coaching institute or addresses.",
+    "At most " + easyMax + " easy questions. Mix statement-based, assertion-reason and matching questions; add numerical or IS-code questions only where the context supports them.",
+    "Some context may be Hindi in a legacy KrutiDev font. Decode it and write all output, including snippet, in Unicode Devanagari or English. Never romanise Hindi.",
+    "Use one section and topic name consistently for related questions."
+  ].join("\n");
+
   const pass1Prompt = [
+    rules,
     "You are Pass 1 (Exam Question Setter) for " + examName + " (" + (mode || "exam") + " mode).",
     buildBlueprintPromptContext(examName),
     "Generate " + qCount + " MCQs strictly grounded in the PDF CONTEXT below. " + ({ en: "Write in English.", hi: "Write in Hindi.", bi: "Write every question, option and explanation in both Hindi and English." }[examLang] || "Write in English.") + "",
@@ -249,6 +274,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     const qaPrompt = [
       "You are Pass 2 (Exam QA Reviewer) for " + examName + ".",
       "Review these MCQs: remove weak/duplicate options, fix units/calculations, keep only PDF-grounded items, and ensure topic & explanation are crisp.",
+      rules,
       "Return ONLY a valid JSON array in the same schema.",
       JSON.stringify(verifiedItems.slice(0, qCount))
     ].join("\n");
@@ -266,9 +292,10 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     }
   }
 
-  const questions = verifiedItems.slice(0, qCount).map((q, i) => ({
+  const finalItems = groupByTopic(verifiedItems.slice(0, qCount));
+  const questions = finalItems.map((q, i) => ({
     id: "q_" + Date.now() + "_" + i,
-    number: "Q." + (i + 1) + "/" + qCount,
+    number: "Q." + (i + 1) + "/" + finalItems.length,
     marking: examName === "SSC JE" ? "+1 / -0.25" : "+1 / -1/3",
     section: q.section,
     topic: q.topic,
