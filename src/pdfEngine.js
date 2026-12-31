@@ -376,7 +376,7 @@ export async function extractPdfPagesText(
           normalizeWhitespace: true,
           disableCombineTextItems: false
         });
-  
+
         const positionedItems = [];
         let streamOrder = 0;
         for (const item of content.items || []) {
@@ -392,12 +392,12 @@ export async function extractPdfPagesText(
             streamOrder: streamOrder++
           });
         }
-  
+
         positionedItems.sort((a, b) => {
           const yDelta = b.y - a.y;
           return Math.abs(yDelta) > 2.5 ? yDelta : a.x - b.x || a.streamOrder - b.streamOrder;
         });
-  
+
         const lineBuckets = [];
         for (const item of positionedItems) {
           const tolerance = Math.max(2.5, Math.min(6, item.height * 0.45));
@@ -408,7 +408,7 @@ export async function extractPdfPagesText(
           }
           line.items.push(item);
         }
-  
+
         const normalizedLines = lineBuckets
           .sort((a, b) => b.y - a.y)
           .map(line => line.items
@@ -418,20 +418,20 @@ export async function extractPdfPagesText(
             .replace(/\s+/g, " ")
             .trim())
           .filter(Boolean);
-  
+
         const joined = normalizedLines.join(" ");
         const quality = calculatePageQuality(joined);
-  
+
         raw.push({
           page: pageNumber,
           lines: normalizedLines
         });
-  
+
         pageQuality.push({
           page: pageNumber,
           ...quality
         });
-  
+
         if (typeof options.onProgress === "function") {
           options.onProgress({
             current: pageNumber - start + 1,
@@ -439,7 +439,7 @@ export async function extractPdfPagesText(
             page: pageNumber
           });
         }
-  
+
       } finally {
         page.cleanup?.();
       }
