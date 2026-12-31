@@ -1,0 +1,41 @@
+name: Branch validation
+
+on:
+  push:
+    branches:
+      - feat/attempt-analysis-history
+  pull_request:
+    branches:
+      - feat/attempt-analysis-history
+
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript module syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(src/*.js)
+          if [ ${#files[@]} -eq 0 ]; then echo 'No JavaScript source files found'; exit 1; fi
+          for file in "${files[@]}"; do
+            echo "Checking $file"
+            node --input-type=module --check < "$file"
+          done
+      - name: Check local module imports
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in src/*.js; do
+            while IFS= read -r spec; do
+              target="$(dirname "$file")/$spec"
+              if [ ! -f "$target" ]; then echo "Missing local import: $file -> $target"; exit 1; fi
+            done < <(grep -oE 'from[[:space:]]+["'"'][.][^"'"']+["'"']' "$file" | sed -E 's/^from[[:space:]]+["'"']([^"'"']+)["'"']$/\1/' || true)
+          done
