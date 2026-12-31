@@ -784,7 +784,8 @@ async function initApp() {
       btn.addEventListener("click", () => {
         const id = btn.closest(".pdf-item")?.dataset.id;
         pdfs = removePdfById(pdfs, id);
-        cache.saveState({ pdfs: sanitizePdfs(pdfs) });
+        selectedChapterIds = selectedChapterIds.filter((value) => !value.startsWith(String(id) + ":"));
+        cache.saveState({ pdfs: sanitizePdfs(pdfs), selectedChapterIds });
         renderPdfList();
         renderNotesSummary();
       });
