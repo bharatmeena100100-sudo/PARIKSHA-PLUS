@@ -272,7 +272,7 @@ function detectTocChapters(rawPages, totalPages) {
 }
 
 // Fallback chapter detection when PDF bookmarks are missing.
-function detectHeadingChapters(rawPages) {
+export function detectHeadingChapters(rawPages) {
   const found = [];
   const seenTitles = new Set();
   let explicitCount = 0;
@@ -342,7 +342,7 @@ function finalizeChapters(chapters, totalPages) {
 // Keep detected chapter boundaries inside the page range actually extracted.
 // This prevents a partial PDF selection from exposing chapter pages that are
 // not available to the question generator.
-function limitChaptersToRange(chapters, rangeStart, rangeEnd) {
+export function limitChaptersToRange(chapters, rangeStart, rangeEnd) {
   const start = Math.max(1, Number(rangeStart) || 1);
   const end = Math.max(start, Number(rangeEnd) || start);
   const limited = [];
