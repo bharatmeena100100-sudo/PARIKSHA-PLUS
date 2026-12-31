@@ -512,6 +512,9 @@ export async function addPdfFile(pdfs, file, options = {}) {
   const cleanName = file.name.replace(/\s+/g, "_");
   const nextIndex = pdfs.length + 1;
   const info = detectFileKind(file);
+  if (info.kind !== "pdf" && info.kind !== "text") {
+    return { ok: false, reason: "unsupported", pdfs };
+  }
 
   let totalPages = 1;
   let range = "N/A";
@@ -573,7 +576,7 @@ export async function addPdfFile(pdfs, file, options = {}) {
     statusText,
     pages: totalPages,
     range,
-    sourceLabel: `PDF ${String.fromCharCode(64 + nextIndex)}`,
+    sourceLabel: info.kind === "pdf" ? `PDF ${String.fromCharCode(64 + nextIndex)}` : cleanName,
     file,
     extractedPages,
     chapters,
