@@ -210,6 +210,7 @@ function normalizeChapterMatch(value) {
 
 function detectTocChapters(rawPages, totalPages) {
   const tocEntries = [];
+  const tocPageNumbers = new Set();
   const tocPageLimit = Math.min(30, Math.max(8, Math.ceil(totalPages * 0.15)));
 
   for (const page of rawPages) {
@@ -231,6 +232,7 @@ function detectTocChapters(rawPages, totalPages) {
       if (title.length < 3 || !key || printedPage < 1) continue;
       if (/^(contents|index|syllabus|विषय सूची|अनुक्रमणिका)$/.test(key)) continue;
       tocEntries.push({ title: cleanHeading(title), key });
+      tocPageNumbers.add(page.page);
     }
   }
 
@@ -243,10 +245,16 @@ function detectTocChapters(rawPages, totalPages) {
   }
   if (uniqueEntries.length < 3) return [];
 
-  const searchablePages = rawPages.map(page => ({
-    page: page.page,
-    text: normalizeChapterMatch(page.lines.slice(0, 20).join(" "))
-  }));
+  // Never match a TOC title against the TOC page itself: otherwise the
+  // contents page can win with a perfect title match and become the chapter
+  // start. Search only after the final page containing TOC entries.
+  const lastTocPage = Math.max(...tocPageNumbers);
+  const searchablePages = rawPages
+    .filter(page => page.page > lastTocPage)
+    .map(page => ({
+      page: page.page,
+      text: normalizeChapterMatch(page.lines.slice(0, 20).join(" "))
+    }));
   const matched = [];
 
   for (const entry of uniqueEntries) {
