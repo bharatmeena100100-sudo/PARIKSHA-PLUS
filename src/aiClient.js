@@ -193,17 +193,23 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
   }
 
   if (enableQaPass && unique.length >= 5) {
-    const qaPrompt = [
-      "Review the following exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Return only a JSON array in the same schema.",
-      JSON.stringify(unique.slice(0, 40))
-    ].join("\n\n");
-    const qa = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.05 });
-    if (qa.ok) {
+    const reviewedAll = [];
+    let qaCompleted = true;
+    for (let offset = 0; offset < unique.length; offset += 35) {
+      const slice = unique.slice(offset, offset + 35);
+      const qaPrompt = [
+        "Review these exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Return only a JSON array in the same schema.",
+        JSON.stringify(slice)
+      ].join("\n\n");
+      const qa = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.05 });
+      if (!qa.ok) { qaCompleted = false; break; }
       try {
         const reviewed = validateMcqPayload(extractJsonArray(qa.text), { exam: examName });
-        if (reviewed.length >= Math.max(1, Math.floor(unique.length * 0.65))) unique = reviewed;
-      } catch {}
+        if (reviewed.length < Math.max(1, Math.floor(slice.length * 0.65))) { qaCompleted = false; break; }
+        reviewedAll.push(...reviewed);
+      } catch { qaCompleted = false; break; }
     }
+    if (qaCompleted && reviewedAll.length) unique = validateMcqPayload(reviewedAll, { exam: examName });
   }
 
   const finalItems = unique.slice(0, requestedCount);
