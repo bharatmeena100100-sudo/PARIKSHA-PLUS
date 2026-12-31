@@ -16,7 +16,8 @@ function escapeHtml(value) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function formatMultilineHtml(value) {
@@ -26,7 +27,8 @@ function formatMultilineHtml(value) {
 function cleanSnippet(value) {
   const s = String(value ?? "").trim();
   if (!s || isLegacyHindi(s)) return "";
-  return s;
+  const roman = (s.match(/\b(hai|hain|ke|ka|ki|mein|se|aur|ko|kya)\b/gi) || []).length;
+  return roman >= 3 && !/[\u0900-\u097f]/.test(s) ? "[रोमन लिपि / transliterated] " + s : s;
 }
 
 function sanitizeQuestions(questions) {
@@ -120,6 +122,16 @@ async function initApp() {
   cache.saveState({ pdfs: sanitizePdfs(pdfs) });
 
   await storage.init();
+  for (const nav of document.querySelectorAll("[data-views]")) {
+    const tab = nav.closest("section");
+    nav.addEventListener("click", (e) => {
+      const view = e.target.closest("[data-view-btn]")?.dataset.viewBtn;
+      if (view === "create") return document.querySelector('.nav-btn[data-tab="home"]')?.click();
+      if (view) tab.dataset.view = view;
+      nav.querySelectorAll("[data-view-btn]").forEach((b) => b.classList.toggle("active", b.dataset.viewBtn === tab.dataset.view));
+    });
+    nav.click();
+  }
   let customTests = (storage.getTests() || []).map((t) => ({
     ...t,
     questions: sanitizeQuestions(t.questions)
@@ -204,16 +216,16 @@ async function initApp() {
     }
     if (cloudSyncBadge) {
       cloudSyncBadge.textContent = currentUser
-        ? `Cloud Sync Active (Firestore pariksha_users): ${currentUser.email || currentUser.uid}`
+        ? `Cloud Sync Active (Firestore users/${currentUser.uid}): ${currentUser.email || currentUser.uid}`
         : "Storage: IndexedDB (pariksha_v2) + Local only (Login to sync)";
     }
   }
 
   async function syncCloudNow() {
-    if (!currentUser || !fb?.pushCloudSnapshot) return;
+    if (!currentUser || !fb?.pushCloudSnapshot || storage.getScope() !== currentUser.uid) return;
     try {
       await fb.pushCloudSnapshot(currentUser.uid, {
-        prefs: { lang, theme, exam, mode, packSize, examLang: examLang.value },
+        prefs: { id: "prefs", lang, theme, exam, mode, packSize, examLang: examLang.value },
         tests: customTests,
         deleted: storage.getTombstone(),
         blueprints: await storage.getAll("blueprints"),
@@ -237,7 +249,7 @@ async function initApp() {
     let finalQuestions = safeQuestions;
     if (blueprint.notAttemptedOption) {
       const label = I18N[lang].notAttempted;
-      finalQuestions = safeQuestions.map((q) => ({ ...q, options: [...q.options.slice(0, 4), { key: "E", text: label }] }));
+      finalQuestions = safeQuestions.map((q) => ({ ...q, options: [...(q.options || []).slice(0, 4), { key: "E", text: label }] }));
     }
     const created = createTestSession(finalQuestions, profile.marking, {
       exam,
@@ -279,8 +291,6 @@ async function initApp() {
         <p class="mode-sub">• ऊपर ⋮ आइकॉन से Question Palette खुलेगा (डिफ़ॉल्ट में बंद)।</p>
         <p class="mode-sub" style="margin-top:6px">• Source Snippet सबमिट के बाद Analysis में दिखेगा।</p>
       `;
-    }
-    if (detailsEl) {
       detailsEl.insertAdjacentHTML("beforeend", `<p class="mode-sub">${blueprint.verified ? "" : I18N[lang].unverified}</p>
         <label class="mode-sub">${I18N[lang].blank} <input id="blankPenalty" type="number" min="0" step="0.01" style="width:6em"></label>`);
       const input = detailsEl.querySelector("#blankPenalty");
@@ -414,7 +424,7 @@ async function initApp() {
     if (!list) return;
     const history = storage.getAttemptsHistory();
     const historyHtml = history.length
-      ? `<div class="mode-card" style="cursor:default;margin-top:12px;display:block">
+      ? `<div class="mode-card tests-history" style="cursor:default;margin-top:12px;display:block">
           <p class="mode-title">Recent Attempts (${history.length}) — क्लिक करके Analysis देखें</p>
           ${history
             .slice(0, 10)
@@ -569,7 +579,13 @@ async function initApp() {
               </article>`;
           })
           .join("")
-      : `<p class="mode-sub">कोई पेंडिंग मिस्टेक नहीं है।</p>`;
+      : `<p class="mode-sub">${
+          !mistakes.length
+            ? (lang === "en" ? "No pending mistakes." : "कोई पेंडिंग मिस्टेक नहीं है।")
+            : lang === "en"
+              ? `0 ${({ wrong: "wrong", skipped: "skipped", marked: "marked-for-review", slow_90s: "slow (90s+)" })[activeMistakeFilter] || ""} questions in this filter. ${mistakes.length} pending in total.`
+              : `इस फ़िल्टर (${({ wrong: "गलत", skipped: "छोड़े", marked: "रिव्यू", slow_90s: "90s+ धीमे" })[activeMistakeFilter] || ""}) में 0 प्रश्न। कुल ${mistakes.length} पेंडिंग।`
+        }</p>`;
 
     box.innerHTML = `
       <div class="mode-card" style="display:block;cursor:default">
@@ -671,6 +687,10 @@ async function initApp() {
 
     renderAttemptAnalysis(attempts);
     renderMistakeNotebook();
+    const sum = (k) => attempts.reduce((n, a) => n + Number(a[k] || 0), 0);
+    const correct = sum("correct"), tried = correct + sum("wrong"), all = tried + sum("unattempted");
+    const pct = (d) => (d ? Math.round((correct / d) * 1000) / 10 : 0) + "%";
+    box?.insertAdjacentHTML("afterbegin", `<p class="mode-sub">${lang === "en" ? "Attempted accuracy" : "प्रयास सटीकता"}: ${pct(tried)} • ${lang === "en" ? "Overall accuracy" : "कुल सटीकता"}: ${pct(all)}</p>`);
   }
 
   function renderPalette() {
@@ -786,6 +806,7 @@ async function initApp() {
     const player = document.getElementById("playerView");
     if (!player || !session?.questions?.length) return;
     const q = session.questions[session.index] || session.questions[0];
+    const opts = Array.isArray(q.options) ? q.options : [];
 
     const profile = getExamProfile(exam);
     const markingBadge = document.getElementById("markingBadge");
@@ -805,15 +826,15 @@ async function initApp() {
       qTitle.innerHTML = formatMultilineHtml(formatQuestionText(q.question));
     }
 
-    const picked = session.answers[q.id];
+    const picked = session.answers?.[q.id];
     const cards = [...player.querySelectorAll(".opt-card")];
-    while (cards.length && cards.length < q.options.length) {
+    while (cards.length && opts.length && cards.length < opts.length) {
       const extra = cards[cards.length - 1].cloneNode(true);
       cards[cards.length - 1].after(extra);
       cards.push(extra);
     }
     cards.forEach((card, i) => {
-      const opt = q.options[i];
+      const opt = opts[i];
       card.classList.toggle("hidden", !opt);
       if (!opt) return;
       card.classList.toggle("selected", picked === opt.key);
@@ -842,7 +863,7 @@ async function initApp() {
   async function finalizeAndSubmitSession(reason = "manual") {
     if (!session || isSubmitting) return;
     isSubmitting = true;
-    document.getElementById("submitDialog")?.close("cancel");
+    document.getElementById("submitDialog")?.classList.add("hidden");
     stopPlayerTimer();
     const analytics = buildAttemptAnalytics(session);
     const questionReview = buildQuestionReview(session, session.slowThresholdSec || 90);
@@ -890,11 +911,9 @@ async function initApp() {
     document.getElementById("submitCounts").textContent = t.ask(done, total - done, marked);
     document.getElementById("submitCancel").textContent = t.back;
     document.getElementById("submitOk").textContent = t.submit;
-    dialog.returnValue = "cancel";
-    dialog.onclose = () => {
-      if (dialog.returnValue === "ok") finalizeAndSubmitSession("manual");
-    };
-    dialog.showModal();
+    document.getElementById("submitCancel").onclick = () => dialog.classList.add("hidden");
+    document.getElementById("submitOk").onclick = () => finalizeAndSubmitSession("manual");
+    dialog.classList.remove("hidden");
   }
 
   function stopPlayerTimer() {
@@ -1189,12 +1208,6 @@ async function initApp() {
     try {
       const user = await fb.loginEmail(email, pass);
       updateAuthUi(user);
-      const snap = await fb.pullCloudSnapshot(user.uid);
-      if (snap?.customTests) { customTests = snap.customTests; storage.saveTests(customTests); }
-      if (Array.isArray(snap?.attempts)) localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
-      if (Array.isArray(snap?.mistakes)) localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
-      renderCustomTests();
-      renderProgressTab();
       authSheet?.classList.remove("open");
     } catch (err) {
       window.alert(tr(err.message || "Login failed", lang));
@@ -1220,12 +1233,6 @@ async function initApp() {
     try {
       const user = await fb.loginWithGoogle();
       updateAuthUi(user);
-      const snap = await fb.pullCloudSnapshot(user.uid);
-      if (snap?.customTests) { customTests = snap.customTests; storage.saveTests(customTests); }
-      if (Array.isArray(snap?.attempts)) localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
-      if (Array.isArray(snap?.mistakes)) localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
-      renderCustomTests();
-      renderProgressTab();
       authSheet?.classList.remove("open");
     } catch (err) {
       window.alert(tr(err.message || "Google login failed", lang));
@@ -1240,6 +1247,17 @@ async function initApp() {
   if (fb?.watchAuthState) {
     fb.watchAuthState(async (user) => {
       updateAuthUi(user);
+      const target = user?.uid || "guest";
+      if (target !== storage.getScope()) {
+        if (session) return;
+        const adoptGuest = Boolean(user) && storage.getScope() === "guest" && storage.hasRecords() &&
+          window.confirm(lang === "en"
+            ? "Move the tests and history saved on this device into this account?"
+            : "इस डिवाइस के टेस्ट और हिस्ट्री इस खाते में डालें?");
+        await storage.switchScope(target, { adoptGuest });
+        window.location.reload();
+        return;
+      }
       if (!user) return;
       try {
         const cloud = await fb.pullCloudSnapshot(user.uid);
