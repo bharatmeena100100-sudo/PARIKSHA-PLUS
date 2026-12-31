@@ -5,22 +5,24 @@ const FALLBACK_MODELS = [
   "gemini-2.5-flash-lite"
 ];
 
-export function validateMcqPayload(items) {
-  if (!Array.isArray(items)) return [];
-  return items.filter(
-    (q) =>
-      q &&
-      typeof q.question === "string" &&
-      q.question.trim().length > 0 &&
-      Array.isArray(q.options) &&
-      q.options.length === 4 &&
-      q.options.every(
-        (opt) => opt && ["A", "B", "C", "D"].includes(opt.key) && typeof opt.text === "string"
-      ) &&
-      ["A", "B", "C", "D"].includes(q.answer) &&
-      typeof q.sourcePage === "string"
-  );
-}
+const EXAM_BLUEPRINTS = {
+  "RRB JE CBT-2": {
+    mix: "30% easy, 50% moderate, 20% tricky",
+    style: "conceptual clarity, standard formulas, direct numericals, code/IS references"
+  },
+  "RSSB JE": {
+    mix: "25% easy, 50% moderate, 25% tricky",
+    style: "IS code clauses, statement/assertion-reason MCQs, practical site/estimation numericals"
+  },
+  "SSC JE": {
+    mix: "30% easy, 50% moderate, 20% tricky",
+    style: "standard JE objective questions, unit conversions, short derivations"
+  },
+  "GATE": {
+    mix: "15% easy, 40% moderate, 45% tricky",
+    style: "analytical multi-step numericals, linked concepts, edge-case traps"
+  }
+};
 
 function cleanKey(rawKey) {
   return String(rawKey || "")
@@ -29,19 +31,8 @@ function cleanKey(rawKey) {
     .replace(/\s+/g, "");
 }
 
-function buildPdfContext(pdfs) {
-  const parts = [];
-  for (const pdf of pdfs || []) {
-    if (!Array.isArray(pdf?.extractedPages) || !pdf.extractedPages.length) continue;
-    for (const p of pdf.extractedPages.slice(0, 6)) {
-      const label = pdf.sourceLabel || "PDF";
-      const name = pdf.name || "document.pdf";
-      const pageNum = p?.page || 1;
-      const text = String(p?.text || "").slice(0, 750);
-      if (text) parts.push("[" + label + " • " + name + " • p." + pageNum + "] " + text);
-    }
-  }
-  return parts.join("\n\n").slice(0, 9000);
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function extractJsonArray(rawText) {
@@ -63,44 +54,92 @@ function extractJsonArray(rawText) {
   }
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function normalizeOptions(rawOptions) {
+  const keys = ["A", "B", "C", "D"];
+  if (!Array.isArray(rawOptions) || rawOptions.length !== 4) return null;
+
+  return rawOptions.map((opt, idx) => {
+    if (typeof opt === "string") {
+      return { key: keys[idx], text: opt.trim() };
+    }
+    const key = keys.includes(String(opt?.key || "").toUpperCase())
+      ? String(opt.key).toUpperCase()
+      : keys[idx];
+    return { key, text: String(opt?.text ?? opt?.label ?? "").trim() };
+  });
 }
 
-export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey }) {
-  const key = cleanKey(apiKey);
-  if (!key || key.length < 15 || key.indexOf("http") === 0) {
-    return {
-      ok: false,
-      reason: "no_key",
-      message: "कृपया Progress → API Key (BYOK) में सही Gemini API Key पेस्ट करके Save करें।"
-    };
+function normalizeAnswer(rawAnswer, options) {
+  const keys = ["A", "B", "C", "D"];
+  if (typeof rawAnswer === "number" && rawAnswer >= 0 && rawAnswer <= 3) {
+    return keys[rawAnswer];
+  }
+  const upper = String(rawAnswer || "").trim().toUpperCase();
+  if (keys.includes(upper)) return upper;
+  if (Array.isArray(options)) {
+    const matched = options.find((o) => o.text.toLowerCase() === upper.toLowerCase());
+    if (matched) return matched.key;
+  }
+  return "A";
+}
+
+export function validateMcqPayload(items, fallbackMeta = {}) {
+  if (!Array.isArray(items)) return [];
+  const valid = [];
+
+  for (const q of items) {
+    if (!q || typeof q.question !== "string" || !q.question.trim()) continue;
+    const options = normalizeOptions(q.options);
+    if (!options || options.some((o) => !o.text)) continue;
+
+    const answer = normalizeAnswer(q.answer ?? q.answer_index, options);
+    const noteRef = q.note_ref && typeof q.note_ref === "object" ? q.note_ref : {};
+    const sourcePage = String(
+      q.sourcePage || noteRef.page_no || fallbackMeta.defaultPage || "PDF p.1"
+    ).trim();
+    const snippet = String(q.snippet || noteRef.snippet || "").trim();
+
+    valid.push({
+      question: q.question.trim(),
+      section: String(q.section || "Technical").trim(),
+      topic: String(q.topic || fallbackMeta.exam || "General").trim(),
+      difficulty: ["easy", "moderate", "tricky"].includes(String(q.difficulty || "").toLowerCase())
+        ? String(q.difficulty).toLowerCase()
+        : "moderate",
+      options,
+      answer,
+      explanation: String(q.explanation || snippet || "Grounded in uploaded PDF context.").trim(),
+      sourcePage,
+      snippet,
+      note_ref: {
+        pdf_id: String(noteRef.pdf_id || "pdf_a"),
+        page_no: sourcePage,
+        snippet
+      }
+    });
   }
 
-  const context = buildPdfContext(pdfs);
-  if (!context) {
-    return {
-      ok: false,
-      reason: "no_pdf_text",
-      message: "PDF से टेक्स्ट नहीं निकल पाया (पेज रीलोड के बाद PDF दोबारा अपलोड करें या स्कैन/इमेज PDF न हो)।"
-    };
+  return valid;
+}
+
+function buildPdfContext(pdfs) {
+  const parts = [];
+  for (const pdf of (pdfs || []).slice(0, 3)) {
+    if (!Array.isArray(pdf?.extractedPages) || !pdf.extractedPages.length) continue;
+    for (const p of pdf.extractedPages.slice(0, 6)) {
+      const label = pdf.sourceLabel || "PDF";
+      const name = pdf.name || "document.pdf";
+      const pageNum = p?.page || 1;
+      const text = String(p?.text || "").slice(0, 750);
+      if (text) parts.push("[" + label + " • " + name + " • p." + pageNum + "] " + text);
+    }
   }
+  return parts.join("\n\n").slice(0, 9500);
+}
 
-  const qCount = Math.max(5, Math.min(Number(count) || 10, 12));
-  const prompt = [
-    "Generate " + qCount + " MCQs strictly from the PDF CONTEXT below for " + exam + " (" + mode + " mode).",
-    "Use the same language as the PDF CONTEXT.",
-    "Return ONLY a valid JSON array:",
-    "[",
-    '  {"question":"...","options":[{"key":"A","text":"..."},{"key":"B","text":"..."},{"key":"C","text":"..."},{"key":"D","text":"..."}],"answer":"A","sourcePage":"PDF A p.1","snippet":"short quote from context"}',
-    "]",
-    "PDF CONTEXT:",
-    context
-  ].join("\n");
-
+async function callGeminiWithFallback({ key, prompt, temperature = 0.25 }) {
   const host = "https://" + "generativelanguage.googleapis.com";
   let lastError = "";
-  let data = null;
 
   for (const rawModel of FALLBACK_MODELS) {
     const model = String(rawModel || "")
@@ -109,15 +148,9 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
     if (!model) continue;
 
     const endpoint =
-      host +
-      "/v1beta/models/" +
-      model +
-      ":generateContent?key=" +
-      encodeURIComponent(key);
+      host + "/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(key);
 
     const maxAttempts = 2;
-    let modelOk = false;
-
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 45000);
@@ -130,14 +163,14 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
           signal: controller.signal,
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.2, responseMimeType: "application/json" }
+            generationConfig: { temperature, responseMimeType: "application/json" }
           })
         });
       } catch (err) {
         clearTimeout(timeoutId);
         const isAbort = err && err.name === "AbortError";
         lastError = isAbort
-          ? "Timeout on " + model + " (45s). कम पेज या छोटा टेस्ट try करें।"
+          ? "Timeout on " + model + " (45s)."
           : "Network error on " + model + ": " + String((err && err.message) || err).slice(0, 120);
         if (attempt < maxAttempts) {
           await sleep(1500 * attempt);
@@ -148,9 +181,10 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
       clearTimeout(timeoutId);
 
       if (res.ok) {
-        data = await res.json();
-        modelOk = true;
-        break;
+        const data = await res.json();
+        const text =
+          data?.candidates?.[0]?.content?.parts?.[0]?.text || "[]";
+        return { ok: true, model, text };
       }
 
       const errText = await res.text().catch(() => "");
@@ -158,59 +192,109 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey })
       lastError = "API Error (" + res.status + " on " + model + "): " + cleanErr.slice(0, 140);
 
       if (res.status === 401 || res.status === 403) {
-        return { ok: false, reason: "auth_error", message: lastError };
+        return { ok: false, authError: true, message: lastError };
       }
-
       if ((res.status === 503 || res.status === 429 || res.status >= 500) && attempt < maxAttempts) {
         await sleep(1500 * attempt);
         continue;
       }
-
       break;
     }
-
-    if (modelOk) break;
   }
 
-  if (!data) {
+  return { ok: false, authError: false, message: lastError || "API request failed." };
+}
+
+export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, enableQaPass = true }) {
+  const key = cleanKey(apiKey);
+  if (!key || key.length < 15 || key.indexOf("http") === 0) {
     return {
       ok: false,
-      reason: "api_error",
-      message: (lastError || "API request failed.") + " (थोड़ी देर बाद दोबारा कोशिश करें।)"
+      reason: "no_key",
+      message: "कृपया BYOK में सही Gemini API Key पेस्ट करके Save करें।"
     };
   }
 
-  const raw =
-    (data &&
-      data.candidates &&
-      data.candidates[0] &&
-      data.candidates[0].content &&
-      data.candidates[0].content.parts &&
-      data.candidates[0].content.parts[0] &&
-      data.candidates[0].content.parts[0].text) ||
-    "[]";
+  const context = buildPdfContext(pdfs);
+  if (!context) {
+    return {
+      ok: false,
+      reason: "no_pdf_text",
+      message: "PDF से टेक्स्ट नहीं निकल पाया (स्कैन/इमेज PDF न हो या दोबारा अपलोड करें)।"
+    };
+  }
 
-  let parsed = [];
+  const examName = exam || "RRB JE CBT-2";
+  const blueprint = EXAM_BLUEPRINTS[examName] || EXAM_BLUEPRINTS["RRB JE CBT-2"];
+  const qCount = Math.max(5, Math.min(Number(count) || 12, 15));
+
+  const pass1Prompt = [
+    "You are Pass 1 (Exam Question Setter) for " + examName + " (" + (mode || "exam") + " mode).",
+    "Difficulty mix target: " + blueprint.mix + ". Question style: " + blueprint.style + ".",
+    "Generate " + qCount + " MCQs strictly grounded in the PDF CONTEXT below. Use the same language as the PDF CONTEXT.",
+    "Return ONLY a valid JSON array of objects with fields:",
+    "section, topic, difficulty (easy|moderate|tricky), question, options ([{key,text} x4]), answer (A|B|C|D), explanation, sourcePage, snippet.",
+    "PDF CONTEXT:",
+    context
+  ].join("\n");
+
+  const pass1 = await callGeminiWithFallback({ key, prompt: pass1Prompt, temperature: 0.25 });
+  if (!pass1.ok) {
+    return {
+      ok: false,
+      reason: pass1.authError ? "auth_error" : "api_error",
+      message: pass1.message
+    };
+  }
+
+  let draftItems = [];
   try {
-    parsed = extractJsonArray(raw);
+    draftItems = extractJsonArray(pass1.text);
   } catch {
     return { ok: false, reason: "parse_error", message: "AI का रिस्पॉन्स JSON में नहीं आया।" };
   }
 
-  const questions = validateMcqPayload(parsed).map((q, i) => ({
-    id: "q_" + Date.now() + "_" + i,
-    number: "Q." + (i + 1) + "/" + qCount,
-    marking: "+1 / -0.25",
-    question: q.question.trim(),
-    options: q.options,
-    answer: q.answer,
-    sourcePage: q.sourcePage.trim(),
-    snippet: (q.snippet || "").trim()
-  }));
-
-  if (!questions.length) {
+  let verifiedItems = validateMcqPayload(draftItems, { exam: examName });
+  if (!verifiedItems.length) {
     return { ok: false, reason: "empty", message: "PDF टेक्स्ट से वैध सवाल नहीं बन पाए।" };
   }
 
-  return { ok: true, questions };
+  if (enableQaPass) {
+    const qaPrompt = [
+      "You are Pass 2 (Exam QA Reviewer) for " + examName + ".",
+      "Review these MCQs: remove weak/duplicate options, fix units/calculations, keep only PDF-grounded items, and ensure topic & explanation are crisp.",
+      "Return ONLY a valid JSON array in the same schema.",
+      JSON.stringify(verifiedItems.slice(0, qCount))
+    ].join("\n");
+
+    const pass2 = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.1 });
+    if (pass2.ok) {
+      try {
+        const reviewed = validateMcqPayload(extractJsonArray(pass2.text), { exam: examName });
+        if (reviewed.length >= Math.min(4, verifiedItems.length)) {
+          verifiedItems = reviewed;
+        }
+      } catch {
+        // Keep Pass 1 validated items if Pass 2 JSON is malformed
+      }
+    }
+  }
+
+  const questions = verifiedItems.slice(0, qCount).map((q, i) => ({
+    id: "q_" + Date.now() + "_" + i,
+    number: "Q." + (i + 1) + "/" + qCount,
+    marking: examName === "RSSB JE" || examName === "GATE" ? "+1 / -0.33" : "+1 / -0.25",
+    section: q.section,
+    topic: q.topic,
+    difficulty: q.difficulty,
+    question: q.question,
+    options: q.options,
+    answer: q.answer,
+    explanation: q.explanation,
+    sourcePage: q.sourcePage,
+    snippet: q.snippet,
+    note_ref: q.note_ref
+  }));
+
+  return { ok: true, questions, modelUsed: pass1.model };
 }
