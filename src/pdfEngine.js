@@ -194,6 +194,79 @@ async function detectOutlineChapters(doc) {
   }
 }
 
+// Read a table of contents only when its chapter titles can be matched
+// back to real page text. Printed page numbers are intentionally not trusted:
+// PDFs often contain covers/prefaces that shift physical page numbering.
+function normalizeChapterMatch(value) {
+  return String(value || "")
+    .toLocaleLowerCase()
+    .normalize("NFC")
+    .replace(/[०-९]/g, digit => String("०१२३४५६७८९".indexOf(digit)))
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .trim();
+}
+
+function detectTocChapters(rawPages, totalPages) {
+  const tocEntries = [];
+  const tocPageLimit = Math.min(30, Math.max(8, Math.ceil(totalPages * 0.15)));
+
+  for (const page of rawPages) {
+    if (page.page > tocPageLimit) continue;
+    for (const rawLine of page.lines) {
+      const line = String(rawLine || "").replace(/\\s+/g, " ").trim();
+      const match = line.match(/^(.{3,100}?)\\s*(?:\\.{2,}|…{2,}|\\s{2,})\\s*([०-९\\d]{1,4})\\s*$/);
+      const simpleMatch = match || line.match(/^(.{3,90}?)\\s+([०-९\\d]{1,4})\\s*$/);
+      if (!simpleMatch) continue;
+
+      const title = simpleMatch[1]
+        .replace(/^[•▪◦\\-–—\\s]+/, "")
+        .replace(/^(contents|विषय[- ]?सूची|अनुक्रमणिका)\\s*/i, "")
+        .trim();
+      const printedPage = Number(simpleMatch[2].replace(/[०-९]/g, digit => String("०१२३४५६७८९".indexOf(digit))));
+      const key = normalizeChapterMatch(title);
+      if (title.length < 3 || !key || printedPage < 1 || printedPage > totalPages) continue;
+      if (/^(contents|index|syllabus|विषय सूची|अनुक्रमणिका)$/.test(key)) continue;
+      tocEntries.push({ title: cleanHeading(title), key });
+    }
+  }
+
+  const uniqueEntries = [];
+  const seen = new Set();
+  for (const entry of tocEntries) {
+    if (seen.has(entry.key)) continue;
+    seen.add(entry.key);
+    uniqueEntries.push(entry);
+  }
+  if (uniqueEntries.length < 3) return [];
+
+  const searchablePages = rawPages.map(page => ({
+    page: page.page,
+    text: normalizeChapterMatch(page.lines.slice(0, 20).join(" "))
+  }));
+  const matched = [];
+
+  for (const entry of uniqueEntries) {
+    const tokens = entry.key.split(" ").filter(token => token.length > 1);
+    if (tokens.length < 2) continue;
+    let best = null;
+    for (const page of searchablePages) {
+      const pageTokens = new Set(page.text.split(" "));
+      const overlap = tokens.filter(token => pageTokens.has(token)).length / tokens.length;
+      const exact = page.text.includes(entry.key);
+      const score = exact ? 1 : overlap;
+      if (score >= 0.6 && (!best || score > best.score)) best = { page: page.page, score };
+    }
+    if (best && (!matched.length || best.page > matched[matched.length - 1].startPage)) {
+      matched.push({ title: entry.title, startPage: best.page });
+    }
+  }
+
+  // Require several real heading matches to avoid treating ordinary index
+  // entries as chapters. The source page text, not printed TOC numbers,
+  // determines the actual PDF page boundaries.
+  return matched.length >= 3 ? matched : [];
+}
+
 // Fallback chapter detection when PDF bookmarks are missing.
 function detectHeadingChapters(rawPages) {
   const found = [];
@@ -508,10 +581,13 @@ export async function extractPdfPagesText(
         lines: Array.isArray(page.lines) ? page.lines : [page.text]
       }))
     ].sort((a, b) => a.page - b.page);
+    const tocChapters = outlineChapters.length
+      ? []
+      : detectTocChapters(structurePages, totalPages);
     const headingChapters = detectHeadingChapters(structurePages);
 
     const chapters = finalizeChapters(
-      outlineChapters.length ? outlineChapters : headingChapters,
+      outlineChapters.length ? outlineChapters : tocChapters.length ? tocChapters : headingChapters,
       totalPages
     );
 
