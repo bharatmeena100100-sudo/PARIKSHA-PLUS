@@ -115,6 +115,10 @@
       display: inline-block; margin-top: 8px; background: var(--teal-soft); color: var(--teal);
       border-left: 4px solid var(--teal); padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; max-width: 100%;
     }
+    .badge-warn {
+      display: inline-block; margin-top: 6px; background: var(--danger-soft); color: var(--danger-border);
+      padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 700;
+    }
     .seg-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 14px 0; }
     .seg-row > * { min-width: 0; max-width: 100%; }
     .seg-btn {
@@ -170,6 +174,13 @@
     .bar-fill { width: 100%; background: linear-gradient(180deg, var(--teal), var(--primary)); border-radius: 10px 10px 4px 4px; min-height: 8px; }
     .topic-bar { height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: 6px; }
     .topic-fill { height: 100%; background: var(--teal); }
+    .review-item {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px; margin-bottom: 10px;
+    }
+    .review-item.is-wrong { border-left: 5px solid var(--danger-border); }
+    .review-item.is-skipped { border-left: 5px solid var(--amber); }
+    .review-item.is-marked { border-left: 5px solid var(--indigo); }
     .opt-card {
       background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px;
       padding: 14px 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; font-size: 17px; font-weight: 600; cursor: pointer;
@@ -182,7 +193,6 @@
     }
     .opt-card.selected .opt-letter { background: var(--primary); color: var(--primary-ink, #fff); }
 
-    /* Top Palette Drawer (hidden until icon tap) */
     .palette-drawer {
       position: sticky; top: 0; z-index: 38;
       background: var(--surface); border: 1.5px solid var(--border); border-radius: 18px;
@@ -219,7 +229,6 @@
     .nav-btn.active { color: var(--primary); font-weight: 700; }
     .hidden { display: none; }
 
-    /* Full-screen CBT player & controls polish */
     #playerView {
       position: fixed !important;
       inset: 0 !important;
@@ -346,13 +355,15 @@
       <h1 class="brand" style="margin-bottom:4px" data-i18n="navProgress">Progress</h1>
       <p class="mode-sub" id="cloudSyncBadge" style="margin-bottom:14px">Cloud: Local only (Login to sync)</p>
       <div id="liveProgressBox"></div>
-      <button class="btn-outline" id="openAuthBtn" style="margin-top:10px;border-radius:14px" type="button">Cloud Account / Login</button>
+      <div id="attemptAnalysisBox" style="margin-top:14px"></div>
+      <div id="mistakeNotebookBox" style="margin-top:14px"></div>
+      <button class="btn-outline" id="openAuthBtn" style="margin-top:14px;border-radius:14px" type="button">Cloud Account / Login</button>
       <button class="pill-btn" id="openByokBtn" style="width:100%;margin-top:8px;border-radius:14px" type="button">API Key (BYOK)</button>
       <button class="pill-btn" id="resetDataBtn" style="width:100%;margin-top:8px;border-radius:14px" type="button">Clear Local History</button>
     </section>
   </div>
 
-  <!-- CBT EXAM RUNNER (Palette closed by default, opened via top icon) -->
+  <!-- CBT EXAM RUNNER (No snippet button during exam; snippet is in Analysis) -->
   <section id="playerView" class="app-shell hidden">
     <div class="topbar">
       <div>
@@ -390,9 +401,6 @@
       <button class="btn-outline" id="clearRespBtn" style="padding:12px;font-size:14px" type="button">Clear Response</button>
     </div>
 
-    <button class="pill-btn" id="snippetBtn" style="width:100%;border-radius:14px;padding:12px" type="button">Source Snippet</button>
-    <div id="snippetBox" class="mode-card hidden" style="margin-top:10px;cursor:default"></div>
-
     <div class="seg-row" style="margin-top:12px">
       <button class="btn-outline" id="prevQuestionBtn" style="padding:13px;font-size:15px" type="button">Previous</button>
       <button class="btn-primary" id="saveNextBtn" style="margin:0" type="button">Save & Next</button>
@@ -400,7 +408,7 @@
     <button class="pill-btn" id="exitPlayerBtn" style="width:100%;border-radius:14px;padding:12px;margin-top:6px" type="button">Exit Exam</button>
   </section>
 
-  <!-- PRE-EXAM INSTRUCTIONS MODAL (CBT Style) -->
+  <!-- PRE-EXAM INSTRUCTIONS MODAL -->
   <div class="sheet-backdrop" id="preExamSheet">
     <div class="sheet">
       <div style="display:flex;justify-content:space-between;align-items:center">
