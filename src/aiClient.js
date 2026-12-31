@@ -275,16 +275,16 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.2 }) {
   return { ok: false, authError: false, message: lastError };
 }
 
-function questionPrompt({ examName, mode, examLang, count, context }) {
+export function questionPrompt({ examName, mode, examLang, count, context }) {
   const language = ({ en: "English", hi: "Hindi in Unicode Devanagari", bi: "both Hindi and English for every question, option and explanation" })[examLang] || "English";
   return [
     "You are an expert competitive-exam question setter for " + examName + ".",
-    "Mode: " + (mode || "exam-standard") + ". Create " + count + " original, high-quality multiple-choice questions.",
+    mode === "pyq"\n      ? "Mode: PYQ-pattern / exam-standard practice. Create " + count + " original questions that match the requested exam\u2019s typical style, structure, difficulty and reasoning demand, using the exam blueprint below. These are NOT actual previous-year questions."\n      : "Mode: Strict PDF-based practice. Create " + count + " original questions directly testing the concepts, facts and explanations in the supplied PDF pages; prioritize precise source-grounded coverage over imitation of an exam pattern.",
     buildBlueprintPromptContext(examName),
     "Write in " + language + ".",
     "Use only facts and concepts supported by the supplied source context. Do not invent facts, dates, values, standards, formulas or answer keys.",
     "Test subject knowledge, not the PDF, its page numbers, institute, syllabus, index, headings or promotional material.",
-    "Mix direct conceptual, application, statement-based and analytical questions. Use numerical questions only when source context supports the required data/formula.",
+    mode === "pyq"\n      ? "Use exam-like formats such as conceptual, application, statement-based, match/sequence or analytical questions when appropriate for the blueprint and supported by the PDF. Do not introduce outside facts just to imitate an exam."\n      : "Use clear direct, conceptual and application questions appropriate to the source material. Use numerical questions only when source context supports the required data/formula.",
     "Each question must have 4 options unless the exam blueprint explicitly requires 5. Exactly one correct answer. Distractors must be plausible and unambiguous.",
     "Set sourcePage to the exact PDF page number shown beside the evidence used. Include a short verbatim snippet from that same page. If evidence is insufficient, do not create that question.",
     "Do not claim these are actual previous-year questions. They are new exam-standard practice questions in the requested pattern.",
