@@ -581,13 +581,23 @@ export async function extractPdfPagesText(
         lines: Array.isArray(page.lines) ? page.lines : [page.text]
       }))
     ].sort((a, b) => a.page - b.page);
-    const tocChapters = outlineChapters.length
+    // A single top-level bookmark is often just a document/root label,
+    // not a useful chapter map. Prefer matched TOC/headings in that case.
+    const distinctOutlineStarts = new Set(outlineChapters.map(item => item.startPage));
+    const hasChapterOutline = distinctOutlineStarts.size >= 2;
+    const tocChapters = hasChapterOutline
       ? []
       : detectTocChapters(structurePages, totalPages);
     const headingChapters = detectHeadingChapters(structurePages);
 
     const chapters = finalizeChapters(
-      outlineChapters.length ? outlineChapters : tocChapters.length ? tocChapters : headingChapters,
+      hasChapterOutline
+        ? outlineChapters
+        : tocChapters.length
+          ? tocChapters
+          : headingChapters.length
+            ? headingChapters
+            : outlineChapters,
       totalPages
     );
 
