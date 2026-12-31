@@ -680,11 +680,11 @@ export async function addPdfFile(pdfs, file, options = {}) {
       // Only normalize whitespace within each line so downstream prompts retain
       // the document's original structure instead of receiving one giant line.
       const raw = (await file.text())
-        .replace(/^\\uFEFF/, "")
-        .replace(/\\r\\n?/g, "\\n")
-        .split("\\n")
-        .map(line => line.replace(/[\\t\\f\\v ]+/g, " ").trimEnd())
-        .join("\\n")
+        .replace(/^\uFEFF/, "")
+        .replace(/\r\n?/g, "\n")
+        .split("\n")
+        .map(line => line.replace(/[\t\f\v ]+/g, " ").trimEnd())
+        .join("\n")
         .trim();
 
       if (raw) {
