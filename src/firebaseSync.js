@@ -13,6 +13,9 @@ import {
   doc,
   getDoc,
   setDoc,
+  collection,
+  getDocs,
+  writeBatch,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
@@ -89,26 +92,50 @@ export async function logoutUser() {
   await signOut(services.auth);
 }
 
+const LISTS = ["tests", "attempts", "mistakes", "blueprints"];
+
 export async function pullCloudSnapshot(uid) {
   const services = getFirebaseServices();
   if (!services || !uid) return null;
-  const ref = doc(services.db, "pariksha_users", uid);
-  const snap = await getDoc(ref);
-  return snap.exists() ? snap.data() : null;
+  const { db } = services;
+  const out = {};
+  for (const name of LISTS) {
+    out[name] = (await getDocs(collection(db, "users", uid, name))).docs.map((d) => d.data());
+  }
+  const meta = async (id) => (await getDoc(doc(db, "users", uid, "meta", id))).data();
+  out.prefs = await meta("prefs");
+  out.deleted = await meta("tombstones");
+  if (!out.deleted && !LISTS.some((n) => out[n].length)) {
+    const old = await getDoc(doc(db, "pariksha_users", uid));
+    if (old.exists()) return old.data();
+  }
+  return out;
 }
 
 export async function pushCloudSnapshot(uid, payload) {
   const services = getFirebaseServices();
   if (!services || !uid) return false;
-  const ref = doc(services.db, "pariksha_users", uid);
-  await setDoc(
-    ref,
-    {
-      ...JSON.parse(JSON.stringify(payload)),
-      updatedAt: serverTimestamp()
-    },
-    { merge: true }
-  );
+  const { db } = services;
+  const clean = JSON.parse(JSON.stringify(payload));
+  const ops = [];
+  for (const name of LISTS) {
+    const live = new Set();
+    for (const r of clean[name] || []) {
+      live.add(r.id);
+      ops.push((b) => b.set(doc(db, "users", uid, name, encodeURIComponent(r.id)), r));
+    }
+    for (const id of Object.keys(clean.deleted?.ids || {})) {
+      if (!live.has(id)) ops.push((b) => b.delete(doc(db, "users", uid, name, encodeURIComponent(id))));
+    }
+  }
+  for (let i = 0; i < ops.length; i += 450) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + 450).forEach((op) => op(batch));
+    await batch.commit();
+  }
+  const meta = (id, data) => setDoc(doc(db, "users", uid, "meta", id), { ...data, updatedAt: serverTimestamp() });
+  await meta("prefs", clean.prefs || {});
+  const { clearedAt = "", ids = {} } = clean.deleted || {};
+  await meta("tombstones", { clearedAt, ids });
   return true;
 }
-
