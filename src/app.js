@@ -1052,4 +1052,4 @@ document.addEventListener("DOMContentLoaded", () => {
     console.error("App init failed:", err);
   });
 });
-```[cite: 4, 5]
+```[cite: 3]
