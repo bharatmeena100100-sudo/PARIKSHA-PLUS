@@ -1,31 +1,4 @@
-export const I18N = {
-  en: {
-    brand: "TestAI",
-    tabs: { home: "Home", notes: "Notes", tests: "Tests", progress: "Progress" },
-    markReview: "Mark for Review",
-    clearResponse: "Clear Response",
-    saveNext: "Save & Next",
-    submitTest: "Submit Test",
-    slowFlag: "90s+ Slow Flag",
-    weakestTopicCta: "Practise Weakest Topic",
-    historyTitle: "Attempt History",
-    mistakesTitle: "Mistake Notebook",
-    byokSaved: "API Key Saved (Masked)"
-  },
-  hi: {
-    brand: "TestAI",
-    tabs: { home: "होम", notes: "नोट्स", tests: "टेस्ट", progress: "प्रोग्रेस" },
-    markReview: "रिव्यू के लिए मार्क करें",
-    clearResponse: "उत्तर हटाएँ",
-    saveNext: "सेव और आगे",
-    submitTest: "टेस्ट सबमिट करें",
-    slowFlag: "90s+ धीमा फ़्लैग",
-    weakestTopicCta: "कमज़ोर टॉपिक का अभ्यास करें",
-    historyTitle: "अटेम्प्ट हिस्ट्री",
-    mistakesTitle: "मिस्टेक नोटबुक",
-    byokSaved: "API Key सेव है (मास्क्ड)"
-  }
-};
+import { I18N } from "./i18n.js";
 
 export function applyTheme(theme = "light") {
   const mode = theme === "dark" ? "dark" : "light";
@@ -95,7 +68,7 @@ export function renderAnalyticsHtml(analytics, lang = "hi") {
 export function renderHistoryListHtml(attempts = [], lang = "hi") {
   const dict = I18N[lang] || I18N.hi;
   if (!attempts.length) {
-    return `<section class="history-card"><h3>${dict.historyTitle}</h3><p>अभी कोई अटेम्प्ट सेव नहीं है।</p></section>`;
+    return `<section class="history-card"><h3>${dict.historyTitle}</h3><p>${dict.noAttempts}</p></section>`;
   }
   const items = attempts
     .map(
@@ -113,7 +86,7 @@ export function renderHistoryListHtml(attempts = [], lang = "hi") {
 export function renderMistakesListHtml(mistakes = [], lang = "hi") {
   const dict = I18N[lang] || I18N.hi;
   if (!mistakes.length) {
-    return `<section class="mistakes-card"><h3>${dict.mistakesTitle}</h3><p>कोई पेंडिंग मिस्टेक नहीं है।</p></section>`;
+    return `<section class="mistakes-card"><h3>${dict.mistakesTitle}</h3><p>${dict.noMistakes}</p></section>`;
   }
   const items = mistakes
     .map(
