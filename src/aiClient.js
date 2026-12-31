@@ -239,9 +239,7 @@ export function buildCoverageBatches(pages, requestedCount) {
           excerpt.slice(-lastSize);
       }
       return "[" + p.label + " | PDF page " + p.page + "] " + excerpt;
-    }).join("
-
-");
+    }).join("\n\n");
     batches.push({ context, count, pages: selected });
   }
   return batches;
@@ -262,8 +260,7 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.2 }) {
         });
         if (response.ok) {
           const data = await response.json();
-          return { ok: true, model, text: data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("
-") || "[]" };
+          return { ok: true, model, text: data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n") || "[]" };
         }
         const body = (await response.text().catch(() => "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
         lastError = "Gemini API " + response.status + " (" + model + "): " + body.slice(0, 180);
@@ -301,9 +298,7 @@ export function questionPrompt({ examName, mode, examLang, count, context }) {
     "Return ONLY a JSON array with fields: section, topic, difficulty (easy|moderate|tricky), question, options ([{key,text}]), answer (A/B/C/D/E), explanation, sourcePage, snippet.",
     "SOURCE CONTEXT:
 " + context
-  ].join("
-
-");
+  ].join("\n\n");
 }
 
 export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, examLang = "en", enableQaPass = true, selectedChapterIds = [], onProgress }) {
@@ -354,9 +349,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
       const qaPrompt = [
         "Review these exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Return only a JSON array in the same schema.",
         JSON.stringify(slice)
-      ].join("
-
-");
+      ].join("\n\n");
       const qa = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.05 });
       if (!qa.ok) { qaCompleted = false; break; }
       try {
