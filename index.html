@@ -225,14 +225,26 @@
       inset: 0 !important;
       max-width: none !important;
       width: 100% !important;
+      min-height: 0 !important;
+      height: 100dvh !important;
       background: var(--bg) !important;
       z-index: 60 !important;
       overflow-x: hidden !important;
       overflow-y: auto !important;
-      padding-left: max(16px, calc((100% - 448px) / 2));
-      padding-right: max(16px, calc((100% - 448px) / 2));
+      -webkit-overflow-scrolling: touch;
+      padding-top: 12px;
+      padding-bottom: 36px;
+      padding-left: max(12px, calc((100% - 480px) / 2));
+      padding-right: max(12px, calc((100% - 480px) / 2));
     }
+    #playerView .topbar { position: static; }
+    #playerView .mode-card { overflow: visible; max-height: none; flex-shrink: 0; }
     #playerView .mode-title { white-space: pre-line; }
+    @media (max-width: 700px), (max-height: 560px) {
+      #playerView { padding: 8px 10px 28px; }
+      #playerView .mode-title { font-size: 15px !important; line-height: 1.4 !important; }
+      .opt-card { padding: 10px 12px; font-size: 14.5px; }
+    }
     #customExam, #examLang {
       width: 100%;
       min-width: 0;
