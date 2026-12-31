@@ -296,8 +296,7 @@ export function questionPrompt({ examName, mode, examLang, count, context }) {
     "Set sourcePage to the exact PDF page number shown beside the evidence used. Include a short verbatim snippet from that same page. If evidence is insufficient, do not create that question.",
     "Do not claim these are actual previous-year questions. They are new exam-standard practice questions in the requested pattern.",
     "Return ONLY a JSON array with fields: section, topic, difficulty (easy|moderate|tricky), question, options ([{key,text}]), answer (A/B/C/D/E), explanation, sourcePage, snippet.",
-    "SOURCE CONTEXT:
-" + context
+    "SOURCE CONTEXT:\n" + context
   ].join("\n\n");
 }
 
