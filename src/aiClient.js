@@ -247,7 +247,6 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.2 }) {
           method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
           body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature, responseMimeType: "application/json" } })
         });
-        clearTimeout(timer);
         if (response.ok) {
           const data = await response.json();
           return { ok: true, model, text: data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n") || "[]" };
@@ -257,8 +256,10 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.2 }) {
         if (response.status === 401 || response.status === 403) return { ok: false, authError: true, message: lastError };
         if (![429, 500, 502, 503, 504].includes(response.status)) break;
       } catch (error) {
-        clearTimeout(timer);
         lastError = error?.name === "AbortError" ? "Gemini request timed out." : "Network error: " + String(error?.message || error).slice(0, 150);
+      } finally {
+        // Keep the deadline active until the response body has also been read.
+        clearTimeout(timer);
       }
       if (attempt < 2) await sleep(1200 * attempt);
     }
