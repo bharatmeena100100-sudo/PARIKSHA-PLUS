@@ -335,6 +335,40 @@ function finalizeChapters(chapters, totalPages) {
   }));
 }
 
+// Keep detected chapter boundaries inside the page range actually extracted.
+// This prevents a partial PDF selection from exposing chapter pages that are
+// not available to the question generator.
+function limitChaptersToRange(chapters, rangeStart, rangeEnd) {
+  const start = Math.max(1, Number(rangeStart) || 1);
+  const end = Math.max(start, Number(rangeEnd) || start);
+  const limited = [];
+
+  for (const chapter of chapters || []) {
+    const chapterStart = Math.max(start, Number(chapter.startPage) || start);
+    const chapterEnd = Math.min(end, Number(chapter.endPage) || end);
+    if (chapterStart > chapterEnd) continue;
+    limited.push({
+      ...chapter,
+      startPage: chapterStart,
+      endPage: chapterEnd
+    });
+  }
+
+  if (!limited.length) {
+    return [{
+      id: "chapter_1",
+      title: "Selected Pages",
+      startPage: start,
+      endPage: end
+    }];
+  }
+
+  return limited.map((chapter, index) => ({
+    ...chapter,
+    id: `chapter_${index + 1}`
+  }));
+}
+
 function calculatePageQuality(text) {
   const value = String(text || "");
   const chars = value.length;
@@ -590,7 +624,7 @@ export async function extractPdfPagesText(
       : detectTocChapters(structurePages, totalPages);
     const headingChapters = detectHeadingChapters(structurePages);
 
-    const chapters = finalizeChapters(
+    const detectedChapters = finalizeChapters(
       hasChapterOutline
         ? outlineChapters
         : tocChapters.length
@@ -600,6 +634,7 @@ export async function extractPdfPagesText(
             : outlineChapters,
       totalPages
     );
+    const chapters = limitChaptersToRange(detectedChapters, start, end);
 
     // A page is usable when native extraction succeeded or OCR recovered it.
     const failedPages = [...new Set(ocrFailedPages)].sort((a, b) => a - b);
