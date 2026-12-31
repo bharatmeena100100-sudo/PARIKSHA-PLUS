@@ -624,7 +624,10 @@ export async function extractPdfPagesText(
           }
         }
         cleanedPages = [...nativeByPage.values()].sort((a, b) => a.page - b.page);
-      } catch {
+      } catch (error) {
+        if (options.signal?.aborted) {
+          throw new Error("PDF extraction cancelled");
+        }
         // Keep native PDF text; OCR failure is exposed in diagnostics below.
       }
     }
