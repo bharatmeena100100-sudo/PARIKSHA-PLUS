@@ -508,8 +508,8 @@ export async function addPdfFile(pdfs, file, options = {}) {
       pageQuality = parsed.pageQuality;
 
       statusText = extractedPages.length
-        ? `${extractedPages.length}/${totalPages} pages extracted • ${chapters.length} chapters detected`
-        : "No readable text — scanned PDF or unsupported font";
+        ? `${extractedPages.length}/${totalPages} pages extracted • ${chapters.length} chapters detected${parsed.diagnostics?.ocrPagesProcessed ? " • OCR " + parsed.diagnostics.ocrPagesProcessed + " pages" : ""}`
+        : "No readable text — scanned PDF or OCR unavailable";
     } catch (error) {
       statusText =
         error?.message === "PDF extraction cancelled"
