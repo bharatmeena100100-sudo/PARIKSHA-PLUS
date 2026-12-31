@@ -177,7 +177,7 @@ function getAllPages(pdfs, selectedChapterIds = []) {
   return pages.sort((a, b) => a.pdfId.localeCompare(b.pdfId) || a.page - b.page);
 }
 
-function buildCoverageBatches(pages, requestedCount) {
+export function buildCoverageBatches(pages, requestedCount) {
   // Keep batches in document order, but balance them by useful text volume
   // rather than page count: a dense chapter should not crowd out short pages.
   const desiredBatches = Math.max(
@@ -185,7 +185,7 @@ function buildCoverageBatches(pages, requestedCount) {
     Math.ceil(requestedCount / 10),
     Math.ceil(pages.length / 48)
   );
-  const batchCount = Math.min(requestedCount, desiredBatches);
+  // Never create more batches than source pages: empty partitions silently\n  // discarded question allocations for short PDFs (for example, one page\n  // with a 120-question request).\n  const batchCount = Math.min(pages.length, requestedCount, desiredBatches);
   const weights = pages.map(page => Math.min(12000, Math.max(1, String(page.text || "").length)));
   const prefix = [0];
   for (const weight of weights) prefix.push(prefix[prefix.length - 1] + weight);
