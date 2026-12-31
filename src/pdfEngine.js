@@ -228,7 +228,9 @@ function detectTocChapters(rawPages, totalPages) {
         .trim();
       const printedPage = Number(simpleMatch[2].replace(/[०-९]/g, digit => String("०१२३४५६७८९".indexOf(digit))));
       const key = normalizeChapterMatch(title);
-      if (title.length < 3 || !key || printedPage < 1 || printedPage > totalPages) continue;
+      // Printed pagination can exceed or differ from physical PDF pages (front matter, reprints).
+      // It is only a syntax check; matched physical page text determines the chapter start.
+      if (title.length < 3 || !key || printedPage < 1) continue;
       if (/^(contents|index|syllabus|विषय सूची|अनुक्रमणिका)$/.test(key)) continue;
       tocEntries.push({ title: cleanHeading(title), key });
     }
