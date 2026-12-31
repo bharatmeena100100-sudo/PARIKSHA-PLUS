@@ -209,19 +209,31 @@ async function detectOutlineChapters(doc) {
 // Fallback chapter detection when PDF bookmarks are missing.
 function detectHeadingChapters(rawPages) {
   const found = [];
+  const seenTitles = new Set();
 
   for (const page of rawPages) {
-    for (const line of page.lines.slice(0, 12)) {
-      if (looksLikeChapterHeading(line)) {
-        found.push({
-          title: cleanHeading(line),
-          startPage: page.page
-        });
-        break;
-      }
+    // Running headers can push a chapter title below the first few lines.
+    for (const line of page.lines.slice(0, 20)) {
+      const value = String(line || "").replace(/\s+/g, " ").trim();
+      if (!looksLikeChapterHeading(value)) continue;
+
+      const title = cleanHeading(value);
+      const key = title.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      if (!key || seenTitles.has(key)) continue;
+
+      seenTitles.add(key);
+      found.push({ title, startPage: page.page });
+      break;
     }
   }
 
+  // A lone numbered list item is not enough evidence of a chapter boundary.
+  const explicit = found.filter((item) =>
+    /^(chapter|unit|lesson|module|अध्याय|इकाई|पाठ|खंड|भाग|प्रकरण)/i.test(item.title)
+  );
+  const numbered = found.filter((item) => /^[०-९\d]+\s*[.)-]/.test(item.title));
+
+  if (!explicit.length && numbered.length < 2) return [];
   return found;
 }
 
@@ -318,8 +330,12 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress) {
         if (!context) throw new Error("Canvas unavailable");
         await page.render({ canvasContext: context, viewport }).promise;
         const result = await worker.recognize(canvas);
-        const text = String(result?.data?.text || "").replace(/\s+/g, " ").trim().normalize("NFC");
-        if (calculatePageQuality(text).usable) pages.push({ page: pageNumber, text, ocr: true });
+        const lines = String(result?.data?.text || "")
+          .split(/\r?\n/)
+          .map((line) => line.replace(/\s+/g, " ").trim().normalize("NFC"))
+          .filter(Boolean);
+        const text = lines.join(" ");
+        if (calculatePageQuality(text).usable) pages.push({ page: pageNumber, text, lines, ocr: true });
         else failed.push(pageNumber);
       } catch {
         failed.push(pageNumber);
@@ -469,7 +485,14 @@ export async function extractPdfPagesText(
       }
     }
     const outlineChapters = await detectOutlineChapters(doc);
-    const headingChapters = detectHeadingChapters(raw);
+    const structurePages = [
+      ...raw,
+      ...ocrPages.map((page) => ({
+        page: page.page,
+        lines: Array.isArray(page.lines) ? page.lines : [page.text]
+      }))
+    ].sort((a, b) => a.page - b.page);
+    const headingChapters = detectHeadingChapters(structurePages);
 
     const chapters = finalizeChapters(
       outlineChapters.length ? outlineChapters : headingChapters,
