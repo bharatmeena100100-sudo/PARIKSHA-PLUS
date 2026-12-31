@@ -41,7 +41,10 @@ function normalizeOptions(raw) {
 function normalizeAnswer(raw, options) {
   const value = String(raw ?? "").trim().toUpperCase();
   if (["A", "B", "C", "D", "E"].includes(value) && options.some(o => o.key === value)) return value;
-  if (/^[0-4]$/.test(value)) {\n    const mapped = ["A", "B", "C", "D", "E"][Number(value)];\n    return options.some(option => option.key === mapped) ? mapped : "";\n  }
+  if (/^[0-4]$/.test(value)) {
+    const mapped = ["A", "B", "C", "D", "E"][Number(value)];
+    return options.some(option => option.key === mapped) ? mapped : "";
+  }
   const found = options.find(o => o.text.toLowerCase() === String(raw ?? "").trim().toLowerCase());
   return found?.key || "";
 }
