@@ -142,6 +142,10 @@ function looksLikeChapterHeading(line) {
 
   if (value.length < 3 || value.length > 110) return false;
 
+  // TOC rows often resemble numbered headings; dotted leaders followed by a
+  // printed page number are navigation entries, not chapter starts.
+  if (/(?:\.{2,}|…{2,})\s*[०-९\d]{1,4}\s*$/.test(value)) return false;
+
   const patterns = [
     /^(chapter|unit|lesson|module)\s*[-.:]?\s*\d+/i,
     /^(अध्याय|इकाई|पाठ|खंड)\s*[-.:]?\s*[\d०-९]+/,
