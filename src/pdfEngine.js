@@ -282,6 +282,58 @@ function calculatePageQuality(text) {
   };
 }
 
+let ocrModulePromise = null;
+async function createOcrWorker() {
+  if (!ocrModulePromise) {
+    ocrModulePromise = import("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js");
+  }
+  const mod = await ocrModulePromise;
+  const createWorker = mod.createWorker || mod.default?.createWorker;
+  if (typeof createWorker !== "function") throw new Error("OCR library unavailable");
+  return createWorker("eng+hin", 1, {
+    logger: () => {},
+    errorHandler: () => {}
+  });
+}
+
+async function recognizeScannedPages(doc, pageNumbers, onProgress) {
+  if (!pageNumbers.length) return { pages: [], failed: [] };
+  let worker;
+  const pages = [];
+  const failed = [];
+  try {
+    worker = await createOcrWorker();
+    for (let index = 0; index < pageNumbers.length; index += 1) {
+      const pageNumber = pageNumbers[index];
+      try {
+        const page = await doc.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 1.65 });
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const context = canvas.getContext("2d", { alpha: false });
+        if (!context) throw new Error("Canvas unavailable");
+        await page.render({ canvasContext: context, viewport }).promise;
+        const result = await worker.recognize(canvas);
+        const text = String(result?.data?.text || "").replace(/\s+/g, " ").trim();
+        if (text.length >= 35) pages.push({ page: pageNumber, text: text.normalize("NFC"), ocr: true });
+        else failed.push(pageNumber);
+        canvas.width = 0;
+        canvas.height = 0;
+        page.cleanup?.();
+      } catch {
+        failed.push(pageNumber);
+      }
+      if (typeof onProgress === "function") {
+        onProgress({ stage: "ocr", current: index + 1, total: pageNumbers.length, page: pageNumber });
+      }
+    }
+  } finally {
+    if (worker) await worker.terminate().catch(() => {});
+  }
+  return { pages, failed };
+}
+
 export async function extractPdfPagesText(
   file,
   rangeText = "All pages",
@@ -364,7 +416,21 @@ export async function extractPdfPagesText(
       page.cleanup?.();
     }
 
-    const cleanedPages = cleanPages(raw);
+    let cleanedPages = cleanPages(raw);
+    const ocrTargets = pageQuality.filter((page) => !page.usable).map((page) => page.page);
+    let ocrPages = [];
+    let ocrFailedPages = [...ocrTargets];
+    if (ocrTargets.length) {
+      try {
+        const ocrResult = await recognizeScannedPages(doc, ocrTargets, options.onProgress);
+        ocrPages = ocrResult.pages;
+        ocrFailedPages = ocrResult.failed;
+        const known = new Set(cleanedPages.map((page) => page.page));
+        cleanedPages = [...cleanedPages, ...ocrPages.filter((page) => !known.has(page.page))].sort((a, b) => a.page - b.page);
+      } catch {
+        // Keep native PDF text; OCR failure is exposed in diagnostics below.
+      }
+    }
     const outlineChapters = await detectOutlineChapters(doc);
     const headingChapters = detectHeadingChapters(raw);
 
@@ -386,11 +452,11 @@ export async function extractPdfPagesText(
       usablePages,
       failedPages,
       extractedRange: { start, end },
-      extractionMethod: "pdfjs-text",
+      extractionMethod: ocrPages.length ? "pdfjs-text+ocr" : "pdfjs-text",
       engineVersion: PDF_ENGINE_VERSION,
       diagnostics: {
         pagesProcessed: pageQuality.length,
-        pagesNeedingOcr: pageQuality.filter((page) => !page.usable).map((page) => page.page),
+        pagesNeedingOcr: ocrFailedPages,\n        ocrPagesProcessed: ocrPages.length,
         lowQualityPages: pageQuality.filter((page) => Number(page.score ?? 0) < 0.2).map((page) => page.page),
         extractedCharacters: cleanedPages.reduce((sum, page) => sum + String(page.text || "").length, 0),
         scannedOrImageHeavy: usablePages === 0 || failedPages.length > Math.max(1, pageQuality.length * 0.25)
