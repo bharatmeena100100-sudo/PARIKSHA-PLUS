@@ -676,7 +676,16 @@ export async function addPdfFile(pdfs, file, options = {}) {
     }
   } else if (info.kind === "text") {
     try {
-      const raw = (await file.text()).replace(/\s+/g, " ").trim();
+      // Preserve paragraph, heading, CSV-row and JSON line boundaries.
+      // Only normalize whitespace within each line so downstream prompts retain
+      // the document's original structure instead of receiving one giant line.
+      const raw = (await file.text())
+        .replace(/^\\uFEFF/, "")
+        .replace(/\\r\\n?/g, "\\n")
+        .split("\\n")
+        .map(line => line.replace(/[\\t\\f\\v ]+/g, " ").trimEnd())
+        .join("\\n")
+        .trim();
 
       if (raw) {
         extractedPages = [{ page: 1, text: raw }];
