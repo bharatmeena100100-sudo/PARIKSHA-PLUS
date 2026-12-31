@@ -149,7 +149,7 @@ function getAllPages(pdfs, selectedChapterIds = []) {
       const pageNo = Number(page?.page) || 1;
       if (!pageAllowed(pageNo)) continue;
       const text = String(page?.text || page?.rawText || "").replace(/\s+/g, " ").trim();
-      if (text.length < 60) continue;
+      if (text.length < 25) continue;
       pages.push({ pdfId: pdf.id || "pdf_a", label: pdf.sourceLabel || pdf.name || "PDF", page: pageNo, text });
     }
   }
@@ -157,13 +157,14 @@ function getAllPages(pdfs, selectedChapterIds = []) {
 }
 
 function buildCoverageBatches(pages, requestedCount) {
-  // Keep every source page in the generation context, even for small requested
-  // question counts and very large PDFs.
-  const batchCount = Math.max(
+  // Every batch must receive at least one question; otherwise pages assigned
+  // to zero-question batches would silently disappear from generation.
+  const desiredBatches = Math.max(
     1,
     Math.ceil(requestedCount / 10),
     Math.ceil(pages.length / 48)
   );
+  const batchCount = Math.min(requestedCount, desiredBatches);
   const batches = [];
   for (let i = 0; i < batchCount; i += 1) {
     const start = Math.floor(i * pages.length / batchCount);
@@ -172,9 +173,23 @@ function buildCoverageBatches(pages, requestedCount) {
     const count = Math.floor((i + 1) * requestedCount / batchCount) -
       Math.floor(i * requestedCount / batchCount);
     if (!selected.length || count <= 0) continue;
-    const context = selected
-      .map(p => "[" + p.label + " | PDF page " + p.page + "] " + p.text.slice(0, 1300))
-      .join("\n\n");
+
+    // Bound prompt size while retaining a labelled evidence excerpt from
+    // every page, including when a user requests only one or two questions.
+    const perPageBudget = Math.max(100, Math.floor(56000 / selected.length));
+    const context = selected.map(p => {
+      let excerpt = p.text;
+      if (excerpt.length > perPageBudget) {
+        const firstSize = Math.ceil(perPageBudget * 0.55);
+        const middleSize = Math.floor(perPageBudget * 0.25);
+        const lastSize = perPageBudget - firstSize - middleSize;
+        const middleStart = Math.max(firstSize, Math.floor((excerpt.length - middleSize) / 2));
+        excerpt = excerpt.slice(0, firstSize) + " … " +
+          excerpt.slice(middleStart, middleStart + middleSize) + " … " +
+          excerpt.slice(-lastSize);
+      }
+      return "[" + p.label + " | PDF page " + p.page + "] " + excerpt;
+    }).join("\n\n");
     batches.push({ context, count, pages: selected });
   }
   return batches;
