@@ -434,6 +434,7 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress, signal) {
             if (!context) throw new Error("Canvas unavailable");
             await page.render({ canvasContext: context, viewport }).promise;
             const result = await worker.recognize(canvas);
+            if (signal?.aborted) throw new Error("PDF extraction cancelled");
             const lines = String(result?.data?.text || "")
               .split(/\r?\n/)
               .map((line) => line.replace(/\s+/g, " ").trim().normalize("NFC"))
@@ -469,6 +470,7 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress, signal) {
   } finally {
     if (worker) await worker.terminate().catch(() => {});
   }
+  if (signal?.aborted) throw new Error("PDF extraction cancelled");
   return { pages, failed };
 }
 
