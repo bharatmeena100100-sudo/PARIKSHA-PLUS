@@ -157,18 +157,25 @@ function getAllPages(pdfs, selectedChapterIds = []) {
 }
 
 function buildCoverageBatches(pages, requestedCount) {
-  const batchCount = Math.min(pages.length, Math.max(1, Math.ceil(requestedCount / 10)));
+  // Keep every source page in the generation context, even for small requested
+  // question counts and very large PDFs.
+  const batchCount = Math.max(
+    1,
+    Math.ceil(requestedCount / 10),
+    Math.ceil(pages.length / 48)
+  );
   const batches = [];
-  for (let i = 0; i < batchCount; i++) {
+  for (let i = 0; i < batchCount; i += 1) {
     const start = Math.floor(i * pages.length / batchCount);
     const end = Math.floor((i + 1) * pages.length / batchCount);
-    const group = pages.slice(start, Math.max(start + 1, end));
-    if (!group.length) continue;
-    const pageBudget = Math.max(1, Math.min(48, Math.ceil(group.length)));
-    const selected = group.length <= pageBudget ? group : Array.from({ length: pageBudget }, (_, n) => group[Math.floor(n * group.length / pageBudget)]);
-    const context = selected.map(p => "[" + p.label + " | PDF page " + p.page + "] " + p.text.slice(0, 1300)).join("\n\n");
-    const count = Math.min(10, requestedCount - i * 10);
-    if (count > 0) batches.push({ context, count, pages: selected });
+    const selected = pages.slice(start, end);
+    const count = Math.floor((i + 1) * requestedCount / batchCount) -
+      Math.floor(i * requestedCount / batchCount);
+    if (!selected.length || count <= 0) continue;
+    const context = selected
+      .map(p => "[" + p.label + " | PDF page " + p.page + "] " + p.text.slice(0, 1300))
+      .join("\n\n");
+    batches.push({ context, count, pages: selected });
   }
   return batches;
 }
