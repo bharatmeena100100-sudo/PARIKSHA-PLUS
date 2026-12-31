@@ -324,10 +324,15 @@ async function initApp() {
     lang = next === "en" ? "en" : "hi";
     cache.setLang(lang);
     if (langBtn) langBtn.textContent = lang === "en" ? "हिं" : "EN";
+    const dict = I18N[lang] || I18N.hi;
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const k = el.dataset.i18n;
-      if (I18N[lang]?.[k]) el.textContent = I18N[lang][k];
+      if (dict[k]) el.textContent = dict[k];
     });
+    const cancelBtn = document.getElementById("submitCancel");
+    const okBtn = document.getElementById("submitOk");
+    if (cancelBtn) cancelBtn.textContent = dict.submitCancel || dict.back;
+    if (okBtn) okBtn.textContent = dict.submitOk || dict.submit;
   }
 
   function applyExam(next) {
@@ -908,10 +913,11 @@ async function initApp() {
     const total = session.questions.length;
     const done = Object.values(session.answers).filter((a) => a !== session.skipKey).length;
     const marked = Object.keys(session.markedForReview).length;
-    const t = I18N[lang];
-    document.getElementById("submitCounts").textContent = t.ask(done, total - done, marked);
-    document.getElementById("submitCancel").textContent = t.back;
-    document.getElementById("submitOk").textContent = t.submit;
+    const t = I18N[lang] || I18N.hi;
+    const formatCounts = t.submitCounts || t.ask;
+    document.getElementById("submitCounts").textContent = formatCounts(done, total - done, marked);
+    document.getElementById("submitCancel").textContent = t.submitCancel || t.back;
+    document.getElementById("submitOk").textContent = t.submitOk || t.submit;
     document.getElementById("submitCancel").onclick = () => dialog.classList.add("hidden");
     document.getElementById("submitOk").onclick = () => finalizeAndSubmitSession("manual");
     dialog.classList.remove("hidden");
