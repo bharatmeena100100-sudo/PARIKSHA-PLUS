@@ -1,118 +1,530 @@
-export const MAX_PDFS = 3;
 
-const LABELS = ["PDF A", "PDF B", "PDF C"];
+import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.min.mjs";
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.worker.min.mjs";
+
+export const MAX_PDFS = 3;
 
 export function createInitialPdfState() {
   return [];
 }
 
+export function detectFileKind(file) {
+  const name = (file?.name || "").toLowerCase();
+  const mime = (file?.type || "").toLowerCase();
+
+  if (mime.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/.test(name)) {
+    return { kind: "image", label: "Image file", status: "Image file — OCR required" };
+  }
+
+  if (mime.includes("html") || /\.(html?|xhtml)$/.test(name)) {
+    return { kind: "html", label: "HTML file", status: "HTML file — text not available" };
+  }
+
+  if (mime.includes("pdf") || name.endsWith(".pdf")) {
+    return { kind: "pdf", label: "PDF file", status: "PDF uploaded" };
+  }
+
+  if (mime.startsWith("text/") || /\.(txt|md|csv|json|log)$/.test(name)) {
+    return { kind: "text", label: "Text file", status: "Text file ready" };
+  }
+
+  const ext = name.includes(".") ? name.split(".").pop().toUpperCase() : "Unknown";
+
+  return {
+    kind: "other",
+    label: `${ext} file`,
+    status: `${ext} file — text not available`
+  };
+}
+
+// Supports "All pages", "Pages 1-20", "1-20" and single-page ranges.
+export function parsePageRange(rangeStr, totalPages) {
+  const total = Math.max(1, Number(totalPages) || 1);
+  const value = String(rangeStr || "").trim().toLowerCase();
+
+  if (!value || value === "all" || value.includes("all pages") || value.includes("सभी")) {
+    return { start: 1, end: total };
+  }
+
+  const matches = value.match(/\d+/g);
+
+  if (!matches?.length) {
+    return { start: 1, end: total };
+  }
+
+  const start = Math.max(1, Math.min(total, Number(matches[0]) || 1));
+  const end = Math.max(start, Math.min(total, Number(matches[1] ?? matches[0]) || start));
+
+  return { start, end };
+}
+
+const PHONE = /(\+91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/;
+const CONTACT = /(https?:\/\/|www\.)\S+|\S+@\S+\.\w+/gi;
+const STREET = /\b(vihar|chauraha|bypass|colony|floor|plot no|shop no|opp\.)/i;
+const PLACE = /\b(vihar|chauraha|bypass|colony|floor|nagar|road|marg|circle|near|jaipur|jodhpur|kota|sikar)\b|\b3\d{5}\b/gi;
+const BANNER = /\b(classes|coaching|academy)\b/i;
+
+const FRONT_HEADING =
+  /^(syllabus|index|contents|table of contents|विषय[\s-]*सूची|अनुक्रमणिका|पाठ्यक्रम)\b/i;
+
+export function isNoiseLine(line) {
+  if (line.length > 160) return false;
+  if (PHONE.test(line)) return true;
+  if (STREET.test(line) && (line.match(PLACE) || []).length >= 2) return true;
+  return line.length < 80 && BANNER.test(line);
+}
+
 export function isLegacyHindi(text) {
-  const s = String(text || "");
-  if (!s.trim()) return false;
-  const krutiMarkers = (s.match(/[fर््]|d|a|s|g|h|j|k|l|;/g) || []).length;
-  const hasDevanagari = /[\u0900-\u097f]/.test(s);
-  return !hasDevanagari && krutiMarkers > 35 && /\b(rk|ds|fd|esa|gS|dk|dh)\b/.test(s);
+  const value = String(text || "");
+  const hits =
+    value.match(/(^|\s)(gS|gSa|dks|esa|vkSj|ds|dk|dh|Fkk|FkkA)(?=\s|$)/g) || [];
+
+  return hits.length >= 2;
 }
 
-function splitPagesFromText(rawText) {
-  const clean = String(rawText || "").replace(/\r\n/g, "\n").trim();
-  if (!clean) return [];
-  const byFormFeed = clean.split(/\f+/).map((t) => t.trim()).filter(Boolean);
-  if (byFormFeed.length > 1) {
-    return byFormFeed.map((text, idx) => ({ page: idx + 1, text }));
+function isFrontMatter({ page, lines }) {
+  if (page > 10) return false;
+
+  if (lines.slice(0, 5).some((line) => FRONT_HEADING.test(line))) {
+    return true;
   }
-  const chunkSize = 1800;
-  const pages = [];
-  for (let i = 0; i < clean.length; i += chunkSize) {
-    pages.push({ page: pages.length + 1, text: clean.slice(i, i + chunkSize) });
-  }
-  return pages;
+
+  const numbered = lines.filter((line) =>
+    /\D\s\d{1,3}(\s*[-–]\s*\d{1,3})?$/.test(line)
+  ).length;
+
+  return lines.length >= 8 && numbered / lines.length >= 0.4;
 }
 
-function detectPdfPageCount(latinText) {
-  if (!latinText) return 0;
-  const pageMatches = latinText.match(/\/Type\s*\/Page\b(?!\s*s)/g);
-  if (pageMatches && pageMatches.length > 0) {
-    return pageMatches.length;
-  }
-  const countMatches = [...latinText.matchAll(/\/Count\s+(\d+)/g)]
-    .map((m) => Number(m[1]))
-    .filter((n) => Number.isFinite(n) && n > 0 && n < 5000);
-  if (countMatches.length) {
-    return Math.max(...countMatches);
-  }
-  return 0;
-}
+export function cleanPages(raw) {
+  const normalize = (line) =>
+    line.toLowerCase().replace(/\d+/g, "#").trim();
 
-async function extractFromFile(file) {
-  if (!file) return { pages: [], detectedPageCount: 0 };
-  const name = String(file.name || "").toLowerCase();
-  const isTextLike =
-    file.type?.startsWith("text/") ||
-    name.endsWith(".txt") ||
-    name.endsWith(".md") ||
-    name.endsWith(".html") ||
-    name.endsWith(".htm");
+  const seen = new Map();
 
-  if (isTextLike && typeof file.text === "function") {
-    const raw = await file.text();
-    const pages = splitPagesFromText(raw);
-    return { pages, detectedPageCount: pages.length };
-  }
-
-  if (typeof file.arrayBuffer === "function") {
-    const buf = await file.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    const latin = new TextDecoder("latin1").decode(bytes);
-    const detectedPageCount = detectPdfPageCount(latin);
-
-    const matches = [...latin.matchAll(/\(([^()\\]{4,240})\)/g)]
-      .map((m) => m[1].replace(/\\[nrt()\\]/g, " ").trim())
-      .filter((t) => /[A-Za-z0-9\u0900-\u097f]{3,}/.test(t));
-    const joined = matches.join(" ").trim();
-    const readableChars = (joined.match(/[A-Za-z\u0900-\u097f]/g) || []).length;
-
-    if (readableChars >= 120) {
-      const pages = splitPagesFromText(joined);
-      return {
-        pages,
-        detectedPageCount: detectedPageCount || pages.length
-      };
+  for (const { lines } of raw) {
+    for (const key of new Set(lines.map(normalize))) {
+      seen.set(key, (seen.get(key) || 0) + 1);
     }
-    return { pages: [], detectedPageCount };
   }
-  return { pages: [], detectedPageCount: 0 };
+
+  const limit = Math.max(3, Math.ceil(raw.length * 0.5));
+  const body = raw.filter((page) => !isFrontMatter(page));
+  const source = body.length ? body : raw;
+
+  return source
+    .map(({ page, lines }) => ({
+      page,
+      text: lines
+        .filter((line) => !(line.length < 100 && seen.get(normalize(line)) >= limit))
+        .filter((line) => !isNoiseLine(line))
+        .filter(
+          (line) =>
+            !/^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i.test(line) &&
+            !/\.{4,}\s*\d+$/.test(line)
+        )
+        .join(" ")
+        .replace(CONTACT, "")
+        .normalize("NFC")
+        .replace(/\s+/g, " ")
+        .trim()
+    }))
+    .filter((page) => page.text);
 }
 
-export async function addPdfFile(pdfs = [], file) {
-  const current = Array.isArray(pdfs) ? pdfs : [];
-  if (current.length >= MAX_PDFS) {
-    return { ok: false, pdfs: current, message: "Maximum 3 PDFs allowed." };
+// Detect likely chapter/unit headings from extracted text.
+function looksLikeChapterHeading(line) {
+  const value = String(line || "").trim();
+
+  if (value.length < 3 || value.length > 110) return false;
+
+  const patterns = [
+    /^(chapter|unit|lesson|module)\s*[-.:]?\s*\d+/i,
+    /^(अध्याय|इकाई|पाठ|खंड)\s*[-.:]?\s*[\d०-९]+/,
+    /^[०-९\d]+\s*[.)-]\s*.{3,90}$/,
+    /^(भाग|प्रकरण)\s*[-.:]?\s*[\d०-९]+/
+  ];
+
+  return patterns.some((pattern) => pattern.test(value));
+}
+
+function cleanHeading(line) {
+  return String(line || "")
+    .replace(/\s+/g, " ")
+    .replace(/^[\d०-९]+[.)-]\s*/, "")
+    .trim()
+    .slice(0, 100);
+}
+
+// Prefer PDF bookmarks/outline when available.
+async function detectOutlineChapters(doc) {
+  try {
+    const outline = await doc.getOutline();
+    if (!Array.isArray(outline) || !outline.length) return [];
+
+    const found = [];
+
+    async function walk(items) {
+      for (const item of items || []) {
+        if (item.title && item.dest) {
+          try {
+            const destination =
+              typeof item.dest === "string"
+                ? await doc.getDestination(item.dest)
+                : item.dest;
+
+            if (destination?.[0]) {
+              const pageIndex = await doc.getPageIndex(destination[0]);
+
+              found.push({
+                title: cleanHeading(item.title),
+                startPage: pageIndex + 1
+              });
+            }
+          } catch {
+            // Ignore invalid bookmark destinations.
+          }
+        }
+
+        if (item.items?.length) {
+          await walk(item.items);
+        }
+      }
+    }
+
+    await walk(outline);
+
+    return found
+      .filter((item) => item.startPage >= 1 && item.startPage <= doc.numPages)
+      .sort((a, b) => a.startPage - b.startPage);
+  } catch {
+    return [];
   }
-  const { pages: extractedPages, detectedPageCount } = await extractFromFile(file);
-  const pageCount = detectedPageCount || extractedPages.length || 1;
-  const sourceLabel = LABELS[current.length] || `PDF ${current.length + 1}`;
-  const entry = {
-    id: `pdf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    name: file.name || "uploaded.pdf",
-    pages: pageCount,
-    range: `Pages 1–${pageCount}`,
-    sourceLabel,
+}
+
+// Fallback chapter detection when PDF bookmarks are missing.
+function detectHeadingChapters(rawPages) {
+  const found = [];
+
+  for (const page of rawPages) {
+    for (const line of page.lines.slice(0, 12)) {
+      if (looksLikeChapterHeading(line)) {
+        found.push({
+          title: cleanHeading(line),
+          startPage: page.page
+        });
+        break;
+      }
+    }
+  }
+
+  return found;
+}
+
+function finalizeChapters(chapters, totalPages) {
+  const sorted = [...chapters]
+    .filter((item) => item.title && item.startPage >= 1)
+    .sort((a, b) => a.startPage - b.startPage);
+
+  const unique = [];
+
+  for (const item of sorted) {
+    const previous = unique[unique.length - 1];
+
+    if (previous && previous.startPage === item.startPage) continue;
+
+    unique.push(item);
+  }
+
+  if (!unique.length) {
+    return [
+      {
+        id: "chapter_1",
+        title: "Full Document",
+        startPage: 1,
+        endPage: totalPages
+      }
+    ];
+  }
+
+  return unique.map((item, index) => ({
+    id: `chapter_${index + 1}`,
+    title: item.title,
+    startPage: item.startPage,
+    endPage: unique[index + 1]
+      ? unique[index + 1].startPage - 1
+      : totalPages
+  }));
+}
+
+function calculatePageQuality(text) {
+  const value = String(text || "");
+  const chars = value.length;
+
+  const hindiChars = (value.match(/[\u0900-\u097f]/g) || []).length;
+  const replacementChars = (value.match(/\uFFFD/g) || []).length;
+  const readableChars = (value.match(/[A-Za-z0-9\u0900-\u097f]/g) || []).length;
+
+  return {
+    charCount: chars,
+    hindiChars,
+    readableChars,
+    brokenGlyphCount: replacementChars,
+    hindiRatio: chars ? Number((hindiChars / chars).toFixed(3)) : 0,
+    brokenGlyphRatio: chars
+      ? Number((replacementChars / chars).toFixed(3))
+      : 0,
+    usable: readableChars >= 40 && replacementChars / Math.max(chars, 1) < 0.08
+  };
+}
+
+export async function extractPdfPagesText(
+  file,
+  rangeText = "All pages",
+  options = {}
+) {
+  const buffer = await file.arrayBuffer();
+
+  const loadingTask = pdfjsLib.getDocument({
+    data: new Uint8Array(buffer),
+    useSystemFonts: true,
+    isEvalSupported: false
+  });
+
+  let doc;
+
+  try {
+    doc = await loadingTask.promise;
+
+    const totalPages = doc.numPages || 1;
+    const { start, end } = parsePageRange(rangeText, totalPages);
+
+    const raw = [];
+    const pageQuality = [];
+
+    for (let pageNumber = start; pageNumber <= end; pageNumber += 1) {
+      if (options.signal?.aborted) {
+        throw new Error("PDF extraction cancelled");
+      }
+
+      const page = await doc.getPage(pageNumber);
+      const content = await page.getTextContent({
+        normalizeWhitespace: true,
+        disableCombineTextItems: false
+      });
+
+      const lines = [];
+      let currentLine = "";
+
+      for (const item of content.items || []) {
+        if (!("str" in item)) continue;
+
+        const text = String(item.str || "");
+        currentLine += text;
+
+        if (item.hasEOL) {
+          if (currentLine.trim()) lines.push(currentLine.trim());
+          currentLine = "";
+        } else {
+          currentLine += " ";
+        }
+      }
+
+      if (currentLine.trim()) lines.push(currentLine.trim());
+
+      const normalizedLines = lines
+        .map((line) => line.replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+
+      const joined = normalizedLines.join(" ");
+      const quality = calculatePageQuality(joined);
+
+      raw.push({
+        page: pageNumber,
+        lines: normalizedLines
+      });
+
+      pageQuality.push({
+        page: pageNumber,
+        ...quality
+      });
+
+      if (typeof options.onProgress === "function") {
+        options.onProgress({
+          current: pageNumber - start + 1,
+          total: end - start + 1,
+          page: pageNumber
+        });
+      }
+
+      page.cleanup?.();
+    }
+
+    const cleanedPages = cleanPages(raw);
+    const outlineChapters = await detectOutlineChapters(doc);
+    const headingChapters = detectHeadingChapters(raw);
+
+    const chapters = finalizeChapters(
+      outlineChapters.length ? outlineChapters : headingChapters,
+      totalPages
+    );
+
+    const usablePages = pageQuality.filter((page) => page.usable).length;
+    const failedPages = pageQuality
+      .filter((page) => !page.usable)
+      .map((page) => page.page);
+
+    return {
+      totalPages,
+      pages: cleanedPages,
+      chapters,
+      pageQuality,
+      usablePages,
+      failedPages,
+      extractedRange: { start, end },
+      extractionMethod: "pdfjs-text"
+    };
+  } finally {
+    if (doc) {
+      await doc.destroy().catch(() => {});
+    } else {
+      await loadingTask.destroy().catch(() => {});
+    }
+  }
+}
+
+export async function addPdfFile(pdfs, file, options = {}) {
+  if (!file) {
+    return { ok: false, reason: "no_file", pdfs };
+  }
+
+  if (pdfs.length >= MAX_PDFS) {
+    return { ok: false, reason: "limit", pdfs };
+  }
+
+  const cleanName = file.name.replace(/\s+/g, "_");
+  const nextIndex = pdfs.length + 1;
+  const info = detectFileKind(file);
+
+  let totalPages = 1;
+  let range = "N/A";
+  let extractedPages = [];
+  let chapters = [];
+  let pageQuality = [];
+  let statusText = info.status;
+
+  if (info.kind === "pdf") {
+    range = "All pages";
+
+    try {
+      const parsed = await extractPdfPagesText(file, range, options);
+
+      totalPages = parsed.totalPages;
+      extractedPages = parsed.pages;
+      chapters = parsed.chapters;
+      pageQuality = parsed.pageQuality;
+
+      statusText = extractedPages.length
+        ? `${extractedPages.length}/${totalPages} pages extracted • ${chapters.length} chapters detected`
+        : "No readable text — scanned PDF or unsupported font";
+    } catch (error) {
+      statusText =
+        error?.message === "PDF extraction cancelled"
+          ? "PDF extraction cancelled"
+          : "PDF unreadable — text not available";
+
+      extractedPages = [];
+    }
+  } else if (info.kind === "text") {
+    try {
+      const raw = (await file.text()).replace(/\s+/g, " ").trim();
+
+      if (raw) {
+        extractedPages = [{ page: 1, text: raw }];
+        chapters = [
+          {
+            id: "chapter_1",
+            title: "Full Document",
+            startPage: 1,
+            endPage: 1
+          }
+        ];
+        statusText = "Text ready";
+      } else {
+        statusText = "Empty text file";
+      }
+    } catch {
+      statusText = "Text file — text not available";
+    }
+  }
+
+  const item = {
+    id: `pdf_${Date.now()}_${nextIndex}`,
+    name: cleanName,
+    kind: info.kind,
+    kindLabel: info.label,
+    statusText,
+    pages: totalPages,
+    range,
+    sourceLabel: `PDF ${String.fromCharCode(64 + nextIndex)}`,
     file,
     extractedPages,
-    statusText: extractedPages.length
-      ? `${extractedPages.length} chunks text ready`
-      : "Scanned/image PDF — .txt या छोटा text PDF दें"
+    chapters,
+    pageQuality
   };
-  return { ok: true, pdfs: [...current, entry] };
+
+  return {
+    ok: true,
+    pdfs: [...pdfs, item]
+  };
 }
 
-export function removePdfById(pdfs = [], id) {
-  const filtered = (Array.isArray(pdfs) ? pdfs : []).filter((p) => p.id !== id);
-  return filtered.map((p, idx) => ({ ...p, sourceLabel: LABELS[idx] || `PDF ${idx + 1}` }));
+export function removePdfById(pdfs, id) {
+  return pdfs.filter((item) => item.id !== id);
 }
 
-export async function updatePdfRange(pdfs = [], id, nextRange) {
-  const range = String(nextRange || "").trim();
-  return (Array.isArray(pdfs) ? pdfs : []).map((p) => (p.id === id ? { ...p, range } : p));
+export async function updatePdfRange(pdfs, id, rangeText) {
+  const trimmed = (rangeText || "").trim();
+
+  if (!trimmed) return pdfs;
+
+  const out = [];
+
+  for (const item of pdfs) {
+    if (item.id !== id) {
+      out.push(item);
+      continue;
+    }
+
+    if (item.kind !== "pdf" || !item.file) {
+      out.push({ ...item, range: trimmed });
+      continue;
+    }
+
+    try {
+      const parsed = await extractPdfPagesText(item.file, trimmed);
+
+      out.push({
+        ...item,
+        range: trimmed,
+        pages: parsed.totalPages,
+        extractedPages: parsed.pages,
+        chapters: parsed.chapters,
+        pageQuality: parsed.pageQuality,
+        statusText: parsed.pages.length
+          ? `${parsed.pages.length}/${parsed.totalPages} pages extracted • ${parsed.chapters.length} chapters detected`
+          : "No readable text — scanned PDF or unsupported font"
+      });
+    } catch {
+      out.push({
+        ...item,
+        range: trimmed,
+        statusText: "PDF unreadable — text not available"
+      });
+    }
+  }
+
+  return out;
 }
