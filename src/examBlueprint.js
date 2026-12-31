@@ -55,14 +55,14 @@ export async function resolveExamBlueprint(exam, { override, cached, askAi } = {
   if (base && validateBlueprint(base).ok) return { blueprint: base, source: PRESETS[exam] ? "preset" : "cache" };
   if (askAi) {
     try {
-      const prompt = "Return only JSON for the exam " + JSON.stringify(exam) + " with exactly the keys of this example: " + JSON.stringify(getBlueprint(exam));
+      const prompt = "Return only JSON for the exam " + JSON.stringify(exam) + " with exactly the keys of this example: " + JSON.stringify(getBlueprint());
       const draft = { ...JSON.parse(await askAi(prompt)), verified: false };
       if (validateBlueprint(draft).ok) return { blueprint: draft, source: "ai-draft" };
     } catch {
       // fall through to the default
     }
   }
-  return { blueprint: getBlueprint(exam), source: "fallback" };
+  return { blueprint: getBlueprint(), source: "fallback" };
 }
 
 export function computeExamCountdown({ exam, packSize = "chapter", questionCount = 1 }) {
@@ -77,5 +77,3 @@ export function buildBlueprintPromptContext(exam) {
   const mix = Object.entries(b.difficultyMix).map(([k, v]) => v + "% " + k).join(", ");
   return "Difficulty mix: " + mix + ". Style: " + b.questionStyle + ". Options per question: " + b.optionCount + ".";
 }
-```[cite: 2, 12, 14]
-
