@@ -170,3 +170,26 @@ test("TOC-only pages do not produce false chapter matches", () => {
   ];
   assert.deepEqual(detectTocChapters(pages, 30), []);
 });
+
+
+test("MCQ answer indexes cannot point beyond the available options", () => {
+  const base = {
+    question: "चार विकल्पों में सही उत्तर कौन-सा है?",
+    options: ["पहला", "दूसरा", "तीसरा", "चौथा"],
+    explanation: "उदाहरण स्पष्टीकरण।"
+  };
+  assert.equal(validateMcqPayload([{ ...base, answer: 3 }]).length, 1);
+  assert.equal(validateMcqPayload([{ ...base, answer: 4 }]).length, 0);
+});
+
+test("five-option MCQs accept the fifth option index", () => {
+  const item = {
+    question: "पाँच विकल्पों में सही उत्तर कौन-सा है?",
+    options: ["पहला", "दूसरा", "तीसरा", "चौथा", "पाँचवाँ"],
+    answer: 4,
+    explanation: "उदाहरण स्पष्टीकरण।"
+  };
+  const result = validateMcqPayload([item]);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].answer, "E");
+});
