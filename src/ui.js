@@ -1,6 +1,5 @@
 import { I18N } from "./i18n.js";
 
-// Puts Assertion, Reason and the Hindi half on their own lines.
 export function formatQuestionText(text) {
   return String(text || "")
     .replace(/\s+\/\s+(?=[\u0900-\u097f])/g, "\n\n")
@@ -14,9 +13,7 @@ export function applyTheme(theme = "light") {
   document.documentElement.setAttribute("data-theme", mode);
   try {
     localStorage.setItem("pariksha_theme_v1", mode);
-  } catch {
-    // ignore storage errors
-  }
+  } catch {}
 }
 
 export function maskApiKey(key = "") {
@@ -38,6 +35,15 @@ export function paletteBadgeMeta(status) {
     default:
       return { label: "Unvisited", className: "pal-idle" };
   }
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 export function renderAnalyticsHtml(analytics, lang = "hi") {
@@ -108,12 +114,4 @@ export function renderMistakesListHtml(mistakes = [], lang = "hi") {
     )
     .join("");
   return `<section class="mistakes-card"><h3>${dict.mistakesTitle}</h3>${items}</section>`;
-}
-
-function escapeHtml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
