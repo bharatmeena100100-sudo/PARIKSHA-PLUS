@@ -415,32 +415,47 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress) {
     for (let index = 0; index < pageNumbers.length; index += 1) {
       const pageNumber = pageNumbers[index];
       let page;
-      let canvas;
+      let recovered = null;
       try {
         page = await doc.getPage(pageNumber);
-        const viewport = page.getViewport({ scale: 1.65 });
-        canvas = document.createElement("canvas");
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        const context = canvas.getContext("2d", { alpha: false });
-        if (!context) throw new Error("Canvas unavailable");
-        await page.render({ canvasContext: context, viewport }).promise;
-        const result = await worker.recognize(canvas);
-        const lines = String(result?.data?.text || "")
-          .split(/\r?\n/)
-          .map((line) => line.replace(/\s+/g, " ").trim().normalize("NFC"))
-          .filter(Boolean);
-        const text = lines.join(" ");
-        if (calculatePageQuality(text).usable) pages.push({ page: pageNumber, text, lines, ocr: true });
+
+        // Retry only weak OCR results at a higher render resolution. This
+        // costs extra time only on difficult pages and can recover small print.
+        for (const scale of [1.65, 2.2]) {
+          let canvas;
+          try {
+            const viewport = page.getViewport({ scale });
+            canvas = document.createElement("canvas");
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+            const context = canvas.getContext("2d", { alpha: false });
+            if (!context) throw new Error("Canvas unavailable");
+            await page.render({ canvasContext: context, viewport }).promise;
+            const result = await worker.recognize(canvas);
+            const lines = String(result?.data?.text || "")
+              .split(/\r?\n/)
+              .map((line) => line.replace(/\s+/g, " ").trim().normalize("NFC"))
+              .filter(Boolean);
+            const text = lines.join(" ");
+            if (calculatePageQuality(text).usable) {
+              recovered = { page: pageNumber, text, lines, ocr: true, ocrScale: scale };
+              break;
+            }
+          } catch {
+            // A failed first pass should still allow the higher-resolution retry.
+          } finally {
+            // Release each render buffer before retrying or moving to the next page.
+            if (canvas) {
+              canvas.width = 0;
+              canvas.height = 0;
+            }
+          }
+        }
+        if (recovered) pages.push(recovered);
         else failed.push(pageNumber);
       } catch {
         failed.push(pageNumber);
       } finally {
-        // Release large render buffers even when rendering or OCR fails.
-        if (canvas) {
-          canvas.width = 0;
-          canvas.height = 0;
-        }
         page?.cleanup?.();
       }
       if (typeof onProgress === "function") {
