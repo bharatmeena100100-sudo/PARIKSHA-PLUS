@@ -849,8 +849,9 @@ export async function updatePdfRange(pdfs, id, rangeText, options = {}) {
         extractedPages: parsed.pages,
         chapters: parsed.chapters,
         pageQuality: parsed.pageQuality,
+        diagnostics: parsed.diagnostics || null,
         statusText: parsed.pages.length
-          ? `${parsed.pages.length}/${parsed.totalPages} pages extracted • ${parsed.chapters.length} chapters detected${parsed.diagnostics?.ocrPagesProcessed ? " • OCR " + parsed.diagnostics.ocrPagesProcessed + " pages" : ""}`
+          ? `${parsed.pages.length}/${parsed.totalPages} pages extracted • ${parsed.chapters.length} chapters detected${parsed.diagnostics?.ocrPagesProcessed ? " • OCR " + parsed.diagnostics.ocrPagesProcessed + " pages" : ""}${parsed.diagnostics?.ocrFailedPages?.length ? " • " + parsed.diagnostics.ocrFailedPages.length + " pages need review" : ""}`
           : "No readable text — scanned PDF or OCR unavailable"
       });
     } catch (error) {
