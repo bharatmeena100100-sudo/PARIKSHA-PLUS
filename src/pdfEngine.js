@@ -381,7 +381,10 @@ function calculatePageQuality(text) {
 
   const hindiChars = (value.match(/[\u0900-\u097f]/g) || []).length;
   const replacementChars = (value.match(/\uFFFD/g) || []).length;
-  // Count letters and numbers across Unicode scripts, not only Latin and Devanagari.\n  // This keeps native-text PDFs in Gujarati, Bengali, Arabic, and other scripts\n  // from being incorrectly classified as scanned or unreadable.\n  const readableChars = (value.match(/[\\p{L}\\p{N}]/gu) || []).length;
+  // Count letters and numbers across Unicode scripts, not only Latin and Devanagari.
+  // This keeps native-text PDFs in Gujarati, Bengali, Arabic, and other scripts
+  // from being incorrectly classified as scanned or unreadable.
+  const readableChars = (value.match(/[\p{L}\p{N}]/gu) || []).length;
 
   return {
     charCount: chars,
