@@ -10,7 +10,7 @@
       --surface: #ffffff;
       --surface-muted: #e6ecf5;
       --text: #0f172a;
-      --muted: #475569;
+      --muted: #334155;
       --primary: #1d4ed8;
       --teal: #0f9b8e;
       --teal-soft: #d9f3ef;
@@ -18,7 +18,7 @@
       --amber-soft: #fef3c7;
       --indigo: #4f46e5;
       --indigo-soft: #e0e7ff;
-      --border: #cbd5e1;
+      --border: #94a3b8;
       --danger-border: #c92a2a;
       --danger-soft: #fdecec;
     }
@@ -40,7 +40,8 @@
       --danger-border: #f87171;
       --danger-soft: #3a1922;
     }
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { overflow-x: hidden; max-width: 100%; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
@@ -48,11 +49,11 @@
       color: var(--text);
       padding-bottom: 88px;
     }
-    .app-shell { max-width: 480px; margin: 0 auto; min-height: 100vh; padding: 14px 16px 24px; }
-    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .app-shell { max-width: 480px; margin: 0 auto; min-height: 100vh; padding: 14px 16px 24px; min-width: 0; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
     .brand { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
     .brand span { color: var(--teal); font-weight: 700; }
-    .top-actions { display: flex; gap: 8px; align-items: center; }
+    .top-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .pill-btn {
       border: 1px solid var(--border);
       background: var(--surface);
@@ -62,11 +63,12 @@
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
+      max-width: 100%;
     }
     .icon-btn {
       width: 40px; height: 40px; border-radius: 12px;
       border: 1.5px solid var(--border); background: var(--surface); color: var(--text);
-      font-size: 17px; font-weight: 700; cursor: pointer; display: grid; place-items: center;
+      font-size: 17px; font-weight: 700; cursor: pointer; display: grid; place-items: center; flex-shrink: 0;
     }
     .pill-btn.is-active {
       border-color: var(--indigo);
@@ -90,7 +92,7 @@
       cursor: pointer;
     }
     .dropdown {
-      position: absolute; top: 48px; left: 0; width: 240px;
+      position: absolute; top: 48px; left: 0; width: 240px; max-width: 100%;
       background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
       box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25); overflow: hidden; z-index: 20; display: none;
     }
@@ -103,27 +105,35 @@
     .mode-card {
       background: var(--surface); border: 1.5px solid var(--border); border-radius: 18px;
       padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between;
-      align-items: flex-start; gap: 12px; cursor: pointer;
+      align-items: flex-start; gap: 12px; cursor: pointer; min-width: 0;
     }
+    .mode-card > div { min-width: 0; flex: 1 1 auto; }
     .mode-card.active { border-color: var(--primary); border-width: 2px; }
-    .mode-title { font-size: 18px; font-weight: 700; margin: 0 0 4px; }
-    .mode-sub { color: var(--muted); font-size: 14px; margin: 0; }
+    .mode-title { font-size: 18px; font-weight: 700; margin: 0 0 4px; overflow-wrap: anywhere; word-break: break-word; }
+    .mode-sub { color: var(--muted); font-size: 14px; margin: 0; overflow-wrap: anywhere; word-break: break-word; }
     .badge-teal {
       display: inline-block; margin-top: 8px; background: var(--teal-soft); color: var(--teal);
-      border-left: 4px solid var(--teal); padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      border-left: 4px solid var(--teal); padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; max-width: 100%;
     }
-    .seg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+    .seg-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 14px 0; }
+    .seg-row > * { min-width: 0; max-width: 100%; }
     .seg-btn {
       border: 1px solid var(--border); background: var(--surface); color: var(--text);
       border-radius: 999px; padding: 12px 10px; font-size: 15px; font-weight: 700; cursor: pointer;
+      white-space: normal; overflow-wrap: anywhere;
     }
     .seg-btn.active { background: var(--primary); color: var(--primary-ink, #fff); border-color: var(--primary); }
-    .pdf-box { border: 1.5px dashed #64748b; border-radius: 20px; padding: 14px; margin-bottom: 14px; }
-    .pdf-head { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 10px; }
+    .pdf-box { border: 1.5px dashed #64748b; border-radius: 20px; padding: 14px; margin-bottom: 14px; min-width: 0; overflow: hidden; }
+    .pdf-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; margin-bottom: 10px; flex-wrap: wrap; }
     .pdf-item {
       background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-      padding: 12px 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 14px; margin-bottom: 10px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 8px; min-width: 0; max-width: 100%; overflow: hidden;
     }
+    .pdf-item > * { min-width: 0; max-width: 100%; }
+    .pdf-item .pdf-name,
+    .pdf-item strong,
+    .pdf-item span { overflow-wrap: anywhere; word-break: break-word; }
     .btn-primary {
       width: 100%; background: var(--primary); color: var(--primary-ink, #fff); border: none;
       border-radius: 14px; padding: 15px; font-size: 16px; font-weight: 700; cursor: pointer; margin-bottom: 10px;
@@ -141,18 +151,19 @@
     .conflict-card {
       background: var(--surface); border: 1.5px solid var(--danger-border); border-radius: 18px; padding: 16px; margin-bottom: 12px;
     }
-    .conflict-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
-    .conflict-box { padding: 12px; border-radius: 12px; background: var(--bg); }
+    .conflict-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 12px 0; }
+    .conflict-box { padding: 12px; border-radius: 12px; background: var(--bg); min-width: 0; overflow-wrap: anywhere; }
     .conflict-box.alt { background: var(--danger-soft); }
     .test-card {
       background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
-      padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+      padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
     }
+    .test-card > div { min-width: 0; flex: 1 1 auto; }
     .test-cta {
-      background: var(--primary); color: var(--primary-ink, #fff); border: none; border-radius: 999px; padding: 10px 20px; font-weight: 700; cursor: pointer;
+      background: var(--primary); color: var(--primary-ink, #fff); border: none; border-radius: 999px; padding: 10px 20px; font-weight: 700; cursor: pointer; flex-shrink: 0;
     }
     .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
-    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 12px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px 12px; min-width: 0; }
     .kpi-val { font-size: 24px; font-weight: 800; }
     .bars-wrap { display: flex; gap: 8px; align-items: flex-end; height: 132px; padding-top: 22px; overflow-x: auto; }
     .bar-col { flex: 1; min-width: 42px; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
@@ -162,6 +173,7 @@
     .opt-card {
       background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px;
       padding: 14px 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; font-size: 17px; font-weight: 600; cursor: pointer;
+      min-width: 0; overflow-wrap: anywhere; word-break: break-word;
     }
     .opt-card.selected { border-color: var(--primary); border-width: 2px; background: var(--surface-muted); }
     .opt-letter {
@@ -189,7 +201,7 @@
 
     .sheet-backdrop {
       position: fixed; inset: 0; background: rgba(8, 13, 34, 0.55);
-      display: none; align-items: flex-end; justify-content: center; z-index: 50;
+      display: none; align-items: flex-end; justify-content: center; z-index: 70;
     }
     .sheet-backdrop.open { display: flex; }
     .sheet { width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; background: var(--surface); border-radius: 24px 24px 0 0; padding: 20px; }
@@ -206,6 +218,36 @@
     .nav-btn { background: transparent; border: none; color: var(--muted); padding: 10px 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
     .nav-btn.active { color: var(--primary); font-weight: 700; }
     .hidden { display: none; }
+
+    /* Full-screen CBT player & controls polish */
+    #playerView {
+      position: fixed !important;
+      inset: 0 !important;
+      max-width: none !important;
+      width: 100% !important;
+      background: var(--bg) !important;
+      z-index: 60 !important;
+      overflow-x: hidden !important;
+      overflow-y: auto !important;
+      padding-left: max(16px, calc((100% - 448px) / 2));
+      padding-right: max(16px, calc((100% - 448px) / 2));
+    }
+    #playerView .mode-title { white-space: pre-line; }
+    #customExam, #examLang {
+      width: 100%;
+      min-width: 0;
+      margin-bottom: 10px;
+      padding: 12px 14px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+    }
+    #customExam:focus, #examLang:focus {
+      outline: 2px solid var(--teal);
+      outline-offset: 1px;
+    }
   </style>
 </head>
 <body>
@@ -254,8 +296,8 @@
       <div class="pdf-box"></div>
 
       <input id="customExam" maxlength="60" placeholder="Custom exam / अपनी परीक्षा" aria-label="Custom exam">
-<select id="examLang" aria-label="Exam language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="bi">Bilingual / द्विभाषी</option></select>
-<button class="btn-primary" id="genTestBtn" type="button" data-i18n="genTest">Generate Test</button>
+      <select id="examLang" aria-label="Exam language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="bi">Bilingual / द्विभाषी</option></select>
+      <button class="btn-primary" id="genTestBtn" type="button" data-i18n="genTest">Generate Test</button>
       <button class="btn-outline" id="smartMergeBtn" type="button" data-i18n="smartMerge">Smart Merge (No Duplicates)</button>
     </section>
 
@@ -277,7 +319,7 @@
 
       <div class="seg-row">
         <label>Import backup / बैकअप लाएँ <input id="importBackupInput" type="file" accept=".json"></label>
-<button class="btn-outline" id="exportBackupBtn" type="button">Export Backup</button>
+        <button class="btn-outline" id="exportBackupBtn" type="button">Export Backup</button>
         <button class="btn-primary" id="createMockBtn" type="button">Create 120-Q Mock</button>
       </div>
     </section>
@@ -299,7 +341,7 @@
   </div>
 
   <!-- CBT EXAM RUNNER (Palette closed by default, opened via top icon) -->
-  <section id="playerView" class="app-shell hidden" style="position:fixed;inset:0;background:var(--bg);z-index:35;overflow:auto">
+  <section id="playerView" class="app-shell hidden">
     <div class="topbar">
       <div>
         <strong style="font-size:20px">Q.1/1</strong><br />
@@ -409,6 +451,6 @@
   </nav>
 
   <script type="module" src="./src/app.js"></script>
-<dialog id="submitDialog"><p id="submitCounts"></p><form method="dialog"><button id="submitCancel" value="cancel"></button> <button id="submitOk" value="ok"></button></form></dialog>
+  <dialog id="submitDialog"><p id="submitCounts"></p><form method="dialog"><button id="submitCancel" value="cancel"></button> <button id="submitOk" value="ok"></button></form></dialog>
 </body>
 </html>
