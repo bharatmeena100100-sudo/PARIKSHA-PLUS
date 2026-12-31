@@ -738,6 +738,7 @@ export async function addPdfFile(pdfs, file, options = {}) {
   let extractedPages = [];
   let chapters = [];
   let pageQuality = [];
+  let diagnostics = null;
   let statusText = info.status;
 
   if (info.kind === "pdf") {
@@ -750,9 +751,10 @@ export async function addPdfFile(pdfs, file, options = {}) {
       extractedPages = parsed.pages;
       chapters = parsed.chapters;
       pageQuality = parsed.pageQuality;
+      diagnostics = parsed.diagnostics || null;
 
       statusText = extractedPages.length
-        ? `${extractedPages.length}/${totalPages} pages extracted • ${chapters.length} chapters detected${parsed.diagnostics?.ocrPagesProcessed ? " • OCR " + parsed.diagnostics.ocrPagesProcessed + " pages" : ""}`
+        ? `${extractedPages.length}/${totalPages} pages extracted • ${chapters.length} chapters detected${diagnostics?.ocrPagesProcessed ? " • OCR " + diagnostics.ocrPagesProcessed + " pages" : ""}${diagnostics?.ocrFailedPages?.length ? " • " + diagnostics.ocrFailedPages.length + " pages need review" : ""}`
         : "No readable text — scanned PDF or OCR unavailable";
     } catch (error) {
       if (options.signal?.aborted || error?.message === "PDF extraction cancelled") {
@@ -805,7 +807,8 @@ export async function addPdfFile(pdfs, file, options = {}) {
     file,
     extractedPages,
     chapters,
-    pageQuality
+    pageQuality,
+    diagnostics
   };
 
   return {
