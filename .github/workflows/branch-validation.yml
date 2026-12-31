@@ -39,3 +39,4 @@ jobs:
               if [ ! -f "$target" ]; then echo "Missing local import: $file -> $target"; exit 1; fi
             done < <(grep -oE 'from[[:space:]]+"[.]/[^"]+"' "$file" | sed -E 's/^from[[:space:]]+"([^"]+)"$/\1/' || true)
           done
+# Re-run validation after PDF, OCR, and chapter-selection integration.
