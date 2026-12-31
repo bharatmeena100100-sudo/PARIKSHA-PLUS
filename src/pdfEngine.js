@@ -740,11 +740,10 @@ export async function addPdfFile(pdfs, file, options = {}) {
         ? `${extractedPages.length}/${totalPages} pages extracted • ${chapters.length} chapters detected${parsed.diagnostics?.ocrPagesProcessed ? " • OCR " + parsed.diagnostics.ocrPagesProcessed + " pages" : ""}`
         : "No readable text — scanned PDF or OCR unavailable";
     } catch (error) {
-      statusText =
-        error?.message === "PDF extraction cancelled"
-          ? "PDF extraction cancelled"
-          : "PDF unreadable — text not available";
-
+      if (options.signal?.aborted || error?.message === "PDF extraction cancelled") {
+        throw new Error("PDF extraction cancelled");
+      }
+      statusText = "PDF unreadable — text not available";
       extractedPages = [];
     }
   } else if (info.kind === "text") {
@@ -836,7 +835,10 @@ export async function updatePdfRange(pdfs, id, rangeText, options = {}) {
           ? `${parsed.pages.length}/${parsed.totalPages} pages extracted • ${parsed.chapters.length} chapters detected${parsed.diagnostics?.ocrPagesProcessed ? " • OCR " + parsed.diagnostics.ocrPagesProcessed + " pages" : ""}`
           : "No readable text — scanned PDF or OCR unavailable"
       });
-    } catch {
+    } catch (error) {
+      if (options.signal?.aborted || error?.message === "PDF extraction cancelled") {
+        throw new Error("PDF extraction cancelled");
+      }
       out.push({
         ...item,
         range: trimmed,
