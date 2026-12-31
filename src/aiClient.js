@@ -71,7 +71,6 @@ const META_QUESTION = /\b(in|from|according to|as per) (the |this )?(given |uplo
 
 const FRONT_MATTER_QUESTION = /\bsyllabus\b|\bcurricul\w*|\bgeographical outline\b|\bspecified (for|in) (the )?(study|exam)|\bbook index\b|\bwhich chapter\b|\bin the book\b|\btopics? (is|are) (included|listed|covered)\b|पुस्तक में|पाठ्यक्रम|अनुक्रमणिका|किस अध्याय/i;
 
-// Keeps sections and topics together, in order of first appearance.
 function groupByTopic(items) {
   const sections = new Map();
   for (const q of items) {
@@ -227,7 +226,9 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
   }
 
   const examName = exam || "RRB JE CBT-2";
-  const qCount = Math.max(5, Math.min(Number(count) || 12, 15));
+  const requestedCount = Math.max(5, Number(count) || 12);
+  const qCount = Math.min(requestedCount, 15);
+  const mockCapped = requestedCount > qCount;
 
   const easyMax = Math.round((qCount * getBlueprint(examName).difficultyMix.easy) / 100);
   const rules = [
@@ -312,7 +313,13 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     note_ref: q.note_ref
   }));
 
-  return { ok: true, questions, modelUsed: pass1.model };
+  return {
+    ok: true,
+    questions,
+    modelUsed: pass1.model,
+    mockCapped,
+    notice: mockCapped ? `फिलहाल एक बार में अधिकतम ${qCount} प्रश्न ही जनरेट किए जाते हैं।` : ""
+  };
 }
 
 export async function askGemini(prompt, apiKey) {
