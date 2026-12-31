@@ -1,18 +1,27 @@
 // IndexedDB with localStorage fallback. Invalid records are refused, never thrown.
 export const STORES = ["tests", "attempts", "mistakes", "mergedNotes", "blueprints", "prefs"];
 const SCHEMAS = {
-  tests: { id: "string" }, attempts: { id: "string", score: "number" },
-  mistakes: { id: "string", question: "string" }, mergedNotes: { id: "string", text: "string" },
-  blueprints: { id: "string", durationSec: "number" }, prefs: { id: "string" }
+  tests: { id: "string" },
+  attempts: { id: "string", score: "number" },
+  mistakes: { id: "string", question: "string" },
+  mergedNotes: { id: "string", text: "string" },
+  blueprints: { id: "string", durationSec: "number" },
+  prefs: { id: "string" }
 };
 export const isValid = (store, r) =>
   Boolean(SCHEMAS[store] && r && Object.entries(SCHEMAS[store]).every(([k, t]) => typeof r[k] === t));
+
+const UID_KEY = "pariksha_v2_uid";
+let scope = "guest";
+try { scope = localStorage.getItem(UID_KEY) || "guest"; } catch {}
+const suffix = () => (scope === "guest" ? "" : "__" + scope);
+export const getScope = () => scope;
 
 let dbPromise;
 function openDb() {
   dbPromise ||= new Promise((resolve) => {
     try {
-      const req = indexedDB.open("pariksha_v2", 1);
+      const req = indexedDB.open("pariksha_v2" + suffix(), 1);
       req.onupgradeneeded = () => STORES.forEach((s) => req.result.createObjectStore(s, { keyPath: "id" }));
       req.onsuccess = () => resolve(req.result);
       req.onerror = req.onblocked = () => resolve(null);
@@ -22,7 +31,8 @@ function openDb() {
   });
   return dbPromise;
 }
-const lsKey = (s) => "pariksha_v2_" + s;
+
+const lsKey = (s) => "pariksha_v2_" + s + suffix();
 function lsRead(s) {
   try { return JSON.parse(localStorage.getItem(lsKey(s))) || {}; } catch { return {}; }
 }
@@ -44,6 +54,7 @@ export async function put(store, record) {
     return false;
   }
 }
+
 export async function getAll(store) {
   try {
     const db = await openDb();
@@ -53,6 +64,7 @@ export async function getAll(store) {
     return [];
   }
 }
+
 export async function exportBackup() {
   const out = { exportedAt: new Date().toISOString() };
   for (const s of STORES) out[s] = await getAll(s);
@@ -60,9 +72,10 @@ export async function exportBackup() {
 }
 
 const STORAGE_KEYS = { attempts: "attempts", mistakes: "mistakes", tests: "tests" };
-const mem = { attempts: [], mistakes: [], tests: [] };
+const mem = { attempts: [], mistakes: [], tests: [], mergedNotes: [], blueprints: [] };
 const safeReadJson = (k, fallback) => mem[k] || fallback;
 let queue = Promise.resolve();
+
 function safeWriteJson(k, list) {
   mem[k] = list;
   queue = queue.then(async () => {
@@ -72,15 +85,22 @@ function safeWriteJson(k, list) {
     for (const r of list) await put(k, r);
   }).catch(() => {});
 }
+
 function legacy(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; }
 }
-const byId = (a, b) => [...new Map([...a, ...b].filter((r) => r && r.id).map((r) => [r.id, r])).values()];
+
+const stamp = (r) => String(r?.updatedAt || r?.submittedAt || "");
+const byId = (a, b) => {
+  const map = new Map();
+  for (const r of [...a, ...b]) if (r?.id && (!map.has(r.id) || stamp(r) >= stamp(map.get(r.id)))) map.set(r.id, r);
+  return [...map.values()];
+};
 const newestFirst = (l) => l.sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt)));
 
 export async function init() {
   for (const k of Object.keys(mem)) mem[k] = await getAll(k);
-  if (!legacy("pariksha_v2_migrated", false)) {
+  if (scope === "guest" && !legacy("pariksha_v2_migrated", false)) {
     importBackup({
       attempts: legacy("pariksha_attempts_v1", []),
       mistakes: legacy("pariksha_mistakes_v1", []),
@@ -91,38 +111,77 @@ export async function init() {
   }
   newestFirst(mem.attempts);
 }
-const DELETED = "pariksha_v2_deleted";
-export const getTombstone = () => legacy(DELETED, { clearedAt: "", ids: [] });
-function setTombstone(t) {
-  try { localStorage.setItem(DELETED, JSON.stringify(t)); } catch {}
+
+const asMap = (ids) => (Array.isArray(ids) ? Object.fromEntries(ids.map((i) => [i, new Date().toISOString()])) : ids || {});
+export function getTombstone() {
+  const t = legacy("pariksha_v2_deleted" + suffix(), {});
+  return { clearedAt: t.clearedAt || "", ids: asMap(t.ids) };
 }
+function setTombstone(t) {
+  const ids = Object.fromEntries(Object.entries(t.ids).slice(-2000));
+  try { localStorage.setItem("pariksha_v2_deleted" + suffix(), JSON.stringify({ clearedAt: t.clearedAt, ids })); } catch {}
+}
+
 export function importBackup(data, { restore = false } = {}) {
-  const local = getTombstone(), remote = data?.deleted || {};
-  const dead = restore ? { clearedAt: "", ids: [] } : {
-    clearedAt: [local.clearedAt, remote.clearedAt || ""].sort()[1],
-    ids: [...new Set([...local.ids, ...(remote.ids || [])])]
-  };
+  const local = getTombstone();
+  const remote = data?.deleted || {};
+  const dead = { clearedAt: [local.clearedAt, remote.clearedAt || ""].sort()[1], ids: { ...local.ids } };
+  for (const [id, at] of Object.entries(asMap(remote.ids))) if (!dead.ids[id] || at > dead.ids[id]) dead.ids[id] = at;
+  const now = new Date().toISOString();
+  const incoming = (k) => (restore ? (data[k] || []).map((r) => ({ ...r, updatedAt: now })) : data[k]);
   setTombstone(dead);
-  const ids = new Set(dead.ids);
   const alive = (r) => {
-    const at = r?.submittedAt || r?.updatedAt;
-    return r && !ids.has(r.id) && !(at && at <= dead.clearedAt);
+    const at = stamp(r);
+    return r && !(dead.ids[r.id] && dead.ids[r.id] >= at) && !(dead.clearedAt && dead.clearedAt >= at);
   };
   for (const k of Object.keys(mem)) {
-    if (Array.isArray(data?.[k])) safeWriteJson(k, byId(data[k], mem[k]).filter(alive));
-    else if (!restore) safeWriteJson(k, mem[k].filter(alive));
+    const list = Array.isArray(data?.[k]) ? byId(mem[k], incoming(k)) : mem[k];
+    safeWriteJson(k, list.filter(alive));
   }
   newestFirst(mem.attempts);
   for (const b of data?.blueprints || []) put("blueprints", b);
 }
+
 export const getTests = () => mem.tests;
-export const saveTests = (list) => safeWriteJson("tests", list);
+export function saveTests(list) {
+  const old = new Map(mem.tests.map((t) => [t.id, JSON.stringify(t)]));
+  const now = new Date().toISOString();
+  safeWriteJson("tests", list.map((t) => (old.get(t.id) === JSON.stringify(t) ? t : { ...t, updatedAt: now })));
+}
+export function deleteTest(id) {
+  const next = getTests().filter((t) => t.id !== id);
+  const t = getTombstone();
+  t.ids[id] = new Date().toISOString();
+  setTombstone(t);
+  safeWriteJson("tests", next);
+  return next;
+}
+
 export async function clearAll() {
-  const ids = Object.values(mem).flat().map((r) => r.id);
-  setTombstone({ clearedAt: new Date().toISOString(), ids: [...getTombstone().ids, ...ids].slice(-2000) });
+  const now = new Date().toISOString();
+  const ids = { ...getTombstone().ids };
+  for (const r of Object.values(mem).flat()) ids[r.id] = now;
+  setTombstone({ clearedAt: now, ids });
   for (const k of Object.keys(mem)) safeWriteJson(k, []);
   await queue;
 }
+
+export async function switchScope(uid, { adoptGuest = false } = {}) {
+  await queue;
+  const moving = adoptGuest
+    ? { tests: mem.tests, attempts: mem.attempts, mistakes: mem.mistakes, blueprints: mem.blueprints }
+    : null;
+  if (moving) { for (const k of Object.keys(mem)) safeWriteJson(k, []); await queue; }
+  scope = uid || "guest";
+  dbPromise = undefined;
+  try {
+    localStorage.setItem(UID_KEY, scope);
+    localStorage.removeItem("pariksha_app_state_v1");
+  } catch {}
+  for (const k of Object.keys(mem)) mem[k] = await getAll(k);
+  if (moving) { importBackup(moving, { restore: true }); await queue; }
+}
+export const hasRecords = () => Object.values(mem).some((l) => l.length);
 
 export function getAttemptsHistory() {
   const list = safeReadJson(STORAGE_KEYS.attempts, []);
@@ -151,7 +210,6 @@ export function saveAttemptRecord(record) {
     questionReview: Array.isArray(record.questionReview) ? record.questionReview : [],
     submittedAt: record.submittedAt || new Date().toISOString()
   };
-
   const next = [entry, ...current].slice(0, 100);
   safeWriteJson(STORAGE_KEYS.attempts, next);
   return next;
@@ -164,6 +222,9 @@ export function getMistakeNotebook() {
 
 export function resolveMistake(id) {
   const next = getMistakeNotebook().filter((m) => m.id !== id);
+  const t = getTombstone();
+  t.ids[id] = new Date().toISOString();
+  setTombstone(t);
   safeWriteJson(STORAGE_KEYS.mistakes, next);
   return next;
 }
@@ -172,9 +233,7 @@ export function upsertMistakesFromSession(session, analytics, testMeta = {}) {
   const existing = getMistakeNotebook();
   const byIdMap = new Map(existing.map((item) => [item.id, item]));
   const mistakeSet = new Set(analytics?.mistakeIds || []);
-  const flaggedMap = new Map(
-    (analytics?.flaggedQuestions || []).map((f) => [f.id, f.timeSpentSec])
-  );
+  const flaggedMap = new Map((analytics?.flaggedQuestions || []).map((f) => [f.id, f.timeSpentSec]));
   const skipKey = session?.skipKey || null;
 
   for (const q of session?.questions || []) {
