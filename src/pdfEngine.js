@@ -318,7 +318,7 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress) {
         if (!context) throw new Error("Canvas unavailable");
         await page.render({ canvasContext: context, viewport }).promise;
         const result = await worker.recognize(canvas);
-        const text = String(result?.data?.text || "").replace(/\\s+/g, " ").trim().normalize("NFC");
+        const text = String(result?.data?.text || "").replace(/\s+/g, " ").trim().normalize("NFC");
         if (calculatePageQuality(text).usable) pages.push({ page: pageNumber, text, ocr: true });
         else failed.push(pageNumber);
       } catch {
@@ -334,7 +334,8 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress) {
       if (typeof onProgress === "function") {
         onProgress({ stage: "ocr", current: index + 1, total: pageNumbers.length, page: pageNumber });
       }
-    }  } finally {
+    }
+  } finally {
     if (worker) await worker.terminate().catch(() => {});
   }
   return { pages, failed };
