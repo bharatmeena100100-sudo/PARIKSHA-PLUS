@@ -463,10 +463,9 @@ export async function extractPdfPagesText(
       totalPages
     );
 
-    const usablePages = pageQuality.filter((page) => page.usable).length;
-    const failedPages = pageQuality
-      .filter((page) => !page.usable)
-      .map((page) => page.page);
+    // A page is usable when native extraction succeeded or OCR recovered it.
+    const failedPages = [...new Set(ocrFailedPages)].sort((a, b) => a - b);
+    const usablePages = Math.max(0, pageQuality.length - failedPages.length);
 
     return {
       totalPages,
@@ -482,7 +481,7 @@ export async function extractPdfPagesText(
         pagesProcessed: pageQuality.length,
         pagesNeedingOcr: ocrFailedPages,
         ocrPagesProcessed: ocrPages.length,
-        lowQualityPages: pageQuality.filter((page) => Number(page.score ?? 0) < 0.2).map((page) => page.page),
+        lowQualityPages: failedPages,
         extractedCharacters: cleanedPages.reduce((sum, page) => sum + String(page.text || "").length, 0),
         scannedOrImageHeavy: usablePages === 0 || failedPages.length > Math.max(1, pageQuality.length * 0.25)
       },
