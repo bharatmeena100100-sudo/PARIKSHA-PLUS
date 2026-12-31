@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePageRange, cleanPages, detectHeadingChapters, limitChaptersToRange } from "../src/pdfEngine.js";
+import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange } from "../src/pdfEngine.js";
 import { validateMcqPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
 
 test("page ranges accept Hindi numerals", () => {
@@ -133,4 +133,40 @@ test("stale chapter selections safely fall back to all pages in that PDF", () =>
     extractedPages: [1, 2].map(page => ({ page, text: "Page " + page + " has enough useful source text for generating a question." }))
   }];
   assert.equal(getAllPages(pdfs, ["pdf_a:deleted-chapter"]).length, 2);
+});
+
+
+test("TOC entries are matched to chapter pages, never to the contents page itself", () => {
+  const pages = [
+    { page: 1, lines: [
+      "विषय सूची",
+      "राजस्थान का परिचय ................ 1",
+      "राजस्थान की भौतिक संरचना .......... 12",
+      "राजस्थान की जलवायु ................. 24"
+    ] },
+    { page: 2, lines: [
+      "नदियाँ और अपवाह तंत्र ............... 36",
+      "झीलें और जल संसाधन ................. 48"
+    ] },
+    { page: 3, lines: ["राजस्थान का परिचय", "राजस्थान की स्थिति और विस्तार"] },
+    { page: 12, lines: ["राजस्थान की भौतिक संरचना", "अरावली पर्वतमाला"] },
+    { page: 24, lines: ["राजस्थान की जलवायु", "वर्षा और तापमान"] },
+    { page: 36, lines: ["नदियाँ और अपवाह तंत्र", "लूनी और चंबल"] },
+    { page: 48, lines: ["झीलें और जल संसाधन", "सांभर झील"] }
+  ];
+  const chapters = detectTocChapters(pages, 60);
+  assert.deepEqual(chapters.map(item => item.startPage), [3, 12, 24, 36, 48]);
+});
+
+test("TOC-only pages do not produce false chapter matches", () => {
+  const pages = [
+    { page: 1, lines: [
+      "विषय सूची",
+      "राजस्थान का परिचय ............... 1",
+      "राजस्थान की भौतिक संरचना ........ 12",
+      "राजस्थान की जलवायु .............. 24"
+    ] },
+    { page: 2, lines: ["भूमिका", "इस पुस्तक का परिचय"] }
+  ];
+  assert.deepEqual(detectTocChapters(pages, 30), []);
 });
