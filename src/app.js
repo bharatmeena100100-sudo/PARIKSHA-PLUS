@@ -141,6 +141,7 @@ async function initApp() {
   let exam = cache.getExam();
   let mode = saved.mode || "strict";
   let packSize = saved.packSize || "chapter";
+  let selectedChapterIds = Array.isArray(saved.selectedChapterIds) ? saved.selectedChapterIds.map(String) : [];
   let activeNotesFilter = "all";
   let selectedAttemptId = null;
   let activeReviewFilter = "mistakes";
@@ -739,6 +740,7 @@ async function initApp() {
               <strong>${escapeHtml(p.name)} (${escapeHtml(p.pages)}p)</strong><br />
               <span class="badge-teal pdf-range-btn">${escapeHtml(p.range)}</span>
               <small class="mode-sub" style="display:block;margin-top:4px">${escapeHtml(status)}</small>
+              ${(p.chapters || []).length > 1 ? `<div class="chapter-picker" style="margin-top:8px"><small class="mode-sub">अध्याय चुनें (कुछ नहीं चुनेंगे तो पूरी PDF से प्रश्न बनेंगे)</small>${p.chapters.map(ch => { const key = String(p.id) + ":" + String(ch.id); return `<label style="display:flex;gap:7px;align-items:flex-start;margin-top:6px;font-size:13px"><input type="checkbox" class="chapter-select" data-chapter-id="${escapeHtml(key)}" ${selectedChapterIds.includes(key) ? "checked" : ""}><span>${escapeHtml(ch.title)} <small class="mode-sub">(पेज ${escapeHtml(ch.startPage)}–${escapeHtml(ch.endPage)})</small></span></label>`; }).join("")}</div>` : ""}
             </div>
             <span class="pdf-remove-btn" style="cursor:pointer;padding:4px 8px">✕</span>
           </div>`;
@@ -753,6 +755,16 @@ async function initApp() {
       }>${pdfs.length >= MAX_PDFS ? "Limit Reached (3/3)" : escapeHtml(addLabel)}</button>
       <input id="pdfFileInput" type="file" accept=".pdf,.txt,.md,.html,.htm,image/*,application/pdf" class="hidden" />
     `;
+
+    pdfBox.querySelectorAll(".chapter-select").forEach((checkbox) => {
+      checkbox.addEventListener("change", () => {
+        const id = checkbox.dataset.chapterId;
+        selectedChapterIds = checkbox.checked
+          ? [...new Set([...selectedChapterIds, id])]
+          : selectedChapterIds.filter((value) => value !== id);
+        cache.saveState({ selectedChapterIds });
+      });
+    });
 
     const input = document.getElementById("pdfFileInput");
     document.getElementById("addPdfBtn")?.addEventListener("click", () => input?.click());
@@ -979,7 +991,7 @@ async function initApp() {
       genTestBtn.textContent = "Generating...";
     }
     const targetCount = packSize === "mock" ? 120 : 15;
-    const res = await generateMockQuestions({ exam, mode, count: targetCount, pdfs, apiKey, examLang: document.getElementById("examLang")?.value });
+    const res = await generateMockQuestions({ exam, mode, count: targetCount, pdfs, apiKey, examLang: document.getElementById("examLang")?.value, selectedChapterIds });
     if (genTestBtn) {
       genTestBtn.disabled = false;
       genTestBtn.textContent = I18N[lang]?.genTest || "Generate Test";
