@@ -77,14 +77,14 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
 }
 
 function validateBatchPayload(items, batch, examName) {
-  const allowed = new Map(batch.pages.map(page => [Number(page.page), String(page.text || "").replace(/\\s+/g, " ").trim().toLowerCase()]));
+  const allowed = new Map(batch.pages.map(page => [Number(page.page), String(page.text || "").replace(/\s+/g, " ").trim().toLowerCase()]));
   return validateMcqPayload(items, { exam: examName }).filter(question => {
-    const match = String(question.sourcePage || "").match(/\\d+/g);
+    const match = String(question.sourcePage || "").match(/\d+/g);
     if (!match?.length) return false;
     const pageNumber = Number(match[match.length - 1]);
     const sourceText = allowed.get(pageNumber);
     if (!sourceText) return false;
-    const snippet = String(question.snippet || "").replace(/\\s+/g, " ").trim().toLowerCase();
+    const snippet = String(question.snippet || "").replace(/\s+/g, " ").trim().toLowerCase();
     return snippet.length >= 12 && sourceText.includes(snippet);
   });
 }
