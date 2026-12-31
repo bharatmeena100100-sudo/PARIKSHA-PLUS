@@ -208,7 +208,7 @@ function normalizeChapterMatch(value) {
     .trim();
 }
 
-function detectTocChapters(rawPages, totalPages) {
+export function detectTocChapters(rawPages, totalPages) {
   const tocEntries = [];
   const tocPageNumbers = new Set();
   const tocPageLimit = Math.min(30, Math.max(8, Math.ceil(totalPages * 0.15)));
