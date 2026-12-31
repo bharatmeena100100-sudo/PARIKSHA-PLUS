@@ -1,277 +1,202 @@
-import { PRESETS as EXAM_PROFILES } from "./examBlueprint.js";
-export { EXAM_PROFILES };
+import { getBlueprint } from "./examBlueprint.js";
 
-export function getExamProfile(examName = "RRB JE CBT-2") {
-  return EXAM_PROFILES[examName] || EXAM_PROFILES["RRB JE CBT-2"];
+export function formatMark(val) {
+  const num = Number(val ?? 0);
+  if (!Number.isFinite(num)) return "0";
+  const rounded = Math.round(num * 100) / 100;
+  return rounded > 0 ? `+${rounded}` : `${rounded}`;
 }
 
-export function createTestSession(
-  questions = [],
-  marking = { correct: 1, wrong: -0.25, unattempted: 0 },
-  options = {}
-) {
-  const safeQuestions = Array.isArray(questions) ? questions : [];
-  const profile = getExamProfile(options.exam || "RRB JE CBT-2");
-  const normalizedMarking = {
-    correct: Number(marking?.correct ?? profile.marking.correct),
-    wrong: Number(marking?.wrong ?? profile.marking.wrong),
-    unattempted: Number(marking?.unattempted ?? profile.marking.unattempted ?? 0),
-    skipped: Number(marking?.skipped ?? 0)
-  };
+export function formatHms(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return [h, m, r].map((n) => String(n).padStart(2, "0")).join(":");
+}
 
-  const visited = {};
-  const questionTimes = {};
-  for (const q of safeQuestions) {
-    if (!q || !q.id) continue;
-    questionTimes[q.id] = 0;
-  }
-  if (safeQuestions[0]?.id) {
-    visited[safeQuestions[0].id] = true;
-  }
+export function getExamProfile(examName) {
+  return getBlueprint(examName);
+}
 
+export function createTestSession(questions, marking = {}, meta = {}) {
+  const list = Array.isArray(questions) ? questions : [];
   return {
-    skipKey: options.skipKey || null,
-    exam: options.exam || "RRB JE CBT-2",
-    mode: options.mode || "exam", // "exam" | "practice"
-    questions: safeQuestions,
+    exam: meta.exam || "RRB JE CBT-2",
+    mode: meta.mode || "exam",
+    durationSec: Math.max(60, Number(meta.durationSec) || 900),
+    remainingSec: Math.max(60, Number(meta.durationSec) || 900),
+    slowThresholdSec: Math.max(30, Number(meta.slowThresholdSec) || 90),
+    skipKey: meta.skipKey || null,
+    marking: {
+      correct: Number(marking.correct ?? 1),
+      wrong: Number(marking.wrong ?? -1 / 3),
+      unattempted: Number(marking.unattempted ?? 0),
+      skipped: Number(marking.skipped ?? 0)
+    },
+    questions: list,
     index: 0,
+    questionSec: 0,
+    questionTimes: {},
     answers: {},
     markedForReview: {},
-    visited,
-    questionTimes,
-    elapsedSec: 0,
-    questionSec: 0,
-    durationSec: Number(options.durationSec ?? profile.durationSec),
-    slowThresholdSec: Number(options.slowThresholdSec ?? profile.slowThresholdSec ?? 90),
-    marking: normalizedMarking,
-    submitted: false,
-    submittedAt: null
+    visited: list[0]?.id ? { [list[0].id]: true } : {}
   };
+}
+
+function flushCurrentQuestionTime(session) {
+  const cur = session.questions?.[session.index];
+  if (!cur?.id) return session.questionTimes || {};
+  const prev = Number(session.questionTimes?.[cur.id] || 0);
+  const spent = Math.max(prev, Number(session.questionSec || 0));
+  return { ...(session.questionTimes || {}), [cur.id]: spent };
 }
 
 export function goToQuestion(session, targetIndex) {
-  const total = session.questions.length;
+  const total = session?.questions?.length || 0;
   if (!total) return session;
-  const clampedIdx = Math.max(0, Math.min(Number(targetIndex) || 0, total - 1));
-  const nextQ = session.questions[clampedIdx];
-
-  const visited = { ...session.visited };
-  if (nextQ?.id) visited[nextQ.id] = true;
-
+  const clamped = Math.max(0, Math.min(total - 1, Number(targetIndex) || 0));
+  const questionTimes = flushCurrentQuestionTime(session);
+  const targetQ = session.questions[clamped];
   return {
     ...session,
-    index: clampedIdx,
-    // resume this question's own clock
-    questionSec: Number(session.questionTimes?.[nextQ?.id] || 0),
-    visited
-  };
-}
-
-export function selectOption(session, questionId, optionKey) {
-  return {
-    ...session,
-    answers: { ...session.answers, [questionId]: optionKey },
-    visited: { ...session.visited, [questionId]: true }
-  };
-}
-
-export function clearResponse(session, questionId) {
-  const nextAnswers = { ...session.answers };
-  delete nextAnswers[questionId];
-  return {
-    ...session,
-    answers: nextAnswers
-  };
-}
-
-export function toggleMarkForReview(session, questionId) {
-  const nextMarked = { ...session.markedForReview };
-  if (nextMarked[questionId]) {
-    delete nextMarked[questionId];
-  } else {
-    nextMarked[questionId] = true;
-  }
-  return {
-    ...session,
-    markedForReview: nextMarked
-  };
-}
-
-export function tickSession(session, deltaSec = 1) {
-  const step = Math.max(0, Number(deltaSec) || 0);
-  const currentQ = session.questions[session.index];
-  const nextQuestionSec = Number(session.questionSec || 0) + step;
-  const questionTimes = { ...session.questionTimes };
-
-  if (currentQ?.id) {
-    questionTimes[currentQ.id] = Math.max(0, Number(questionTimes[currentQ.id] || 0) + step);
-  }
-
-  return {
-    ...session,
-    elapsedSec: Number(session.elapsedSec || 0) + step,
-    questionSec: nextQuestionSec,
-    questionTimes
+    index: clamped,
+    questionTimes,
+    questionSec: Number(questionTimes[targetQ?.id] || 0),
+    visited: { ...(session.visited || {}), ...(targetQ?.id ? { [targetQ.id]: true } : {}) }
   };
 }
 
 export function nextQuestion(session) {
-  const nextIdx = Math.min(session.index + 1, Math.max(0, session.questions.length - 1));
-  return goToQuestion(session, nextIdx);
+  return goToQuestion(session, (session?.index || 0) + 1);
 }
 
-export function getPaletteStatus(session, questionId) {
-  const hasAnswer = Boolean(session.answers?.[questionId]);
-  const isMarked = Boolean(session.markedForReview?.[questionId]);
-  const isVisited = Boolean(session.visited?.[questionId]);
-
-  if (hasAnswer && isMarked) return "answered_marked";
-  if (isMarked) return "marked";
-  if (hasAnswer) return "answered";
-  if (isVisited) return "not_answered";
-  return "not_visited";
-}
-
-export const isSkip = (session, picked) => !picked || picked === session.skipKey;
-
-export function calculateScore(session) {
-  const questions = Array.isArray(session.questions) ? session.questions : [];
-  const marking = session.marking || { correct: 1, wrong: -0.25, unattempted: 0 };
-
-  let rawScore = 0;
-  let attempted = 0;
-  let correct = 0;
-  let wrong = 0;
-  let unattempted = 0;
-  let penaltyApplied = 0;
-
-  for (const q of questions) {
-    const picked = session.answers?.[q.id];
-    if (isSkip(session, picked)) {
-      unattempted += 1;
-      // blank and the explicit "not attempted" option are priced separately
-      const pen = Number((picked ? marking.skipped : marking.unattempted) || 0);
-      rawScore += pen;
-      penaltyApplied += Math.abs(pen);
-      continue;
-    }
-
-    attempted += 1;
-    if (picked === q.answer) {
-      correct += 1;
-      rawScore += Number(marking.correct ?? 1);
-    } else {
-      wrong += 1;
-      const wrongDelta = Number(marking.wrong ?? -0.25);
-      rawScore += wrongDelta;
-      penaltyApplied += Math.abs(wrongDelta);
-    }
-  }
-
-  const score = Number(rawScore.toFixed(2));
-  const accuracy = attempted > 0 ? Number(((correct / attempted) * 100).toFixed(1)) : 0;
-
+export function selectOption(session, qId, optionKey) {
   return {
-    score,
-    attempted,
-    correct,
-    wrong,
-    unattempted,
-    penaltyApplied: Number(penaltyApplied.toFixed(2)),
-    accuracy
+    ...session,
+    answers: { ...(session.answers || {}), [qId]: optionKey }
   };
+}
+
+export function clearResponse(session, qId) {
+  const nextAnswers = { ...(session.answers || {}) };
+  delete nextAnswers[qId];
+  return { ...session, answers: nextAnswers };
+}
+
+export function toggleMarkForReview(session, qId) {
+  const nextMarked = { ...(session.markedForReview || {}) };
+  if (nextMarked[qId]) delete nextMarked[qId];
+  else nextMarked[qId] = true;
+  return { ...session, markedForReview: nextMarked };
+}
+
+export function tickSession(session, deltaSec = 1) {
+  const add = Math.max(0, Number(deltaSec) || 0);
+  const cur = session?.questions?.[session.index];
+  const nextQSec = Number(session?.questionSec || 0) + add;
+  const questionTimes = cur?.id
+    ? { ...(session.questionTimes || {}), [cur.id]: Math.max(Number(session.questionTimes?.[cur.id] || 0), nextQSec) }
+    : session.questionTimes || {};
+  return {
+    ...session,
+    questionSec: nextQSec,
+    questionTimes
+  };
+}
+
+export function getPaletteStatus(session, qId) {
+  const raw = session?.answers?.[qId];
+  const answered = Boolean(raw && raw !== session?.skipKey);
+  const marked = Boolean(session?.markedForReview?.[qId]);
+  if (answered && marked) return "answered_marked";
+  if (marked) return "marked";
+  if (answered) return "answered";
+  if (session?.visited?.[qId]) return "not_answered";
+  return "unvisited";
 }
 
 export function buildAttemptAnalytics(session) {
-  const summary = calculateScore(session);
-  const threshold = Number(session.slowThresholdSec || 90);
-  const topicMap = new Map();
-  const flaggedQuestions = [];
+  const questions = Array.isArray(session?.questions) ? session.questions : [];
+  const skipKey = session?.skipKey || null;
+  const marking = session?.marking || { correct: 1, wrong: -1 / 3, unattempted: 0, skipped: 0 };
+  const threshold = Number(session?.slowThresholdSec || 90);
+
+  let correct = 0;
+  let wrong = 0;
+  let unattempted = 0;
+  let score = 0;
+  let penaltyApplied = 0;
   const mistakeIds = [];
-  let totalTimeSpentSec = 0;
+  const flaggedQuestions = [];
+  const topicMap = new Map();
 
-  for (const q of session.questions || []) {
-    const timeSpent = Math.max(
-      Number(session.questionTimes?.[q.id] || 0),
-      session.questions[session.index]?.id === q.id ? Number(session.questionSec || 0) : 0
+  for (const q of questions) {
+    const rawPicked = session?.answers?.[q.id] || null;
+    const isSkippedOpt = rawPicked === skipKey && skipKey !== null;
+    const picked = isSkippedOpt ? null : rawPicked;
+    const isMarked = Boolean(session?.markedForReview?.[q.id]);
+    const topic = q.topic || q.section || "General";
+    const timeSpentSec = Math.max(
+      Number(session?.questionTimes?.[q.id] || 0),
+      questions[session?.index]?.id === q.id ? Number(session?.questionSec || 0) : 0
     );
-    totalTimeSpentSec += timeSpent;
 
-    const isSlow = timeSpent >= threshold;
-    const picked = session.answers?.[q.id];
-    const isMarked = Boolean(session.markedForReview?.[q.id]);
-    const isSkipped = isSkip(session, picked);
-    const isCorrect = !isSkipped && picked === q.answer;
-    const isWrong = !isSkipped && picked !== q.answer;
-
-    if (isSlow) {
-      flaggedQuestions.push({ id: q.id, timeSpentSec: timeSpent });
+    if (!topicMap.has(topic)) {
+      topicMap.set(topic, { topic, total: 0, attempted: 0, correct: 0, timeSec: 0 });
     }
-    if (isWrong || isSkipped || isMarked) {
+    const tStats = topicMap.get(topic);
+    tStats.total += 1;
+    tStats.timeSec += timeSpentSec;
+
+    if (!picked) {
+      unattempted += 1;
+      const pen = isSkippedOpt ? Number(marking.skipped || 0) : Number(marking.unattempted || 0);
+      score += pen;
+      if (pen < 0) penaltyApplied += Math.abs(pen);
+      mistakeIds.push(q.id);
+    } else if (picked === q.answer) {
+      correct += 1;
+      tStats.attempted += 1;
+      tStats.correct += 1;
+      score += Number(marking.correct ?? 1);
+      if (isMarked) mistakeIds.push(q.id);
+    } else {
+      wrong += 1;
+      tStats.attempted += 1;
+      const wMark = Number(marking.wrong ?? -1 / 3);
+      score += wMark;
+      if (wMark < 0) penaltyApplied += Math.abs(wMark);
       mistakeIds.push(q.id);
     }
 
-    const topicName = (q.topic || q.section || "General").trim();
-    if (!topicMap.has(topicName)) {
-      topicMap.set(topicName, {
-        topic: topicName,
-        total: 0,
-        attempted: 0,
-        correct: 0,
-        wrong: 0,
-        skipped: 0,
-        timeSec: 0
-      });
-    }
-    const bucket = topicMap.get(topicName);
-    bucket.total += 1;
-    bucket.timeSec += timeSpent;
-    if (isSkipped) {
-      bucket.skipped += 1;
-    } else {
-      bucket.attempted += 1;
-      if (isCorrect) bucket.correct += 1;
-      if (isWrong) bucket.wrong += 1;
+    if (timeSpentSec >= threshold) {
+      flaggedQuestions.push({ id: q.id, timeSpentSec });
     }
   }
 
-  const topicBreakdown = Array.from(topicMap.values())
+  const totalQuestions = questions.length;
+  const attempted = correct + wrong;
+  const accuracy = attempted ? Math.round((correct / attempted) * 1000) / 10 : 0;
+  const topicBreakdown = [...topicMap.values()]
     .map((t) => ({
       ...t,
-      accuracy: t.attempted > 0 ? Number(((t.correct / t.attempted) * 100).toFixed(1)) : 0
+      accuracy: t.attempted ? Math.round((t.correct / t.attempted) * 1000) / 10 : 0
     }))
     .sort((a, b) => a.accuracy - b.accuracy);
 
-  const weakestTopic = topicBreakdown.find((t) => t.attempted > 0)?.topic || topicBreakdown[0]?.topic || "General";
-  const remainingSec = Math.max(0, Number(session.durationSec || 0) - Number(session.elapsedSec || 0));
-
   return {
-    ...summary,
-    exam: session.exam,
-    mode: session.mode,
-    totalQuestions: session.questions.length,
-    elapsedSec: Number(session.elapsedSec || 0),
-    remainingSec,
-    totalTimeSpentSec,
+    totalQuestions,
+    score: Math.round(score * 100) / 100,
+    accuracy,
+    correct,
+    wrong,
+    unattempted,
+    penaltyApplied: Math.round(penaltyApplied * 100) / 100,
     slowFlagCount: flaggedQuestions.length,
     flaggedQuestions,
     mistakeIds,
-    weakestTopic,
-    topicBreakdown,
-    submittedAt: new Date().toISOString()
+    weakestTopic: topicBreakdown[0]?.topic || "General",
+    topicBreakdown
   };
-}
-
-export function formatMark(value) {
-  const n = Number(value) || 0;
-  if (Math.abs(Math.abs(n) - 1 / 3) < 0.004) return (n < 0 ? "-" : "+") + "1/3";
-  return (n > 0 ? "+" : "") + Number(n.toFixed(2));
-}
-
-export function formatHms(totalSec) {
-  const safeSec = Math.max(0, Math.floor(Number(totalSec) || 0));
-  const h = String(Math.floor(safeSec / 3600)).padStart(2, "0");
-  const m = String(Math.floor((safeSec % 3600) / 60)).padStart(2, "0");
-  const s = String(safeSec % 60).padStart(2, "0");
-  return `${h}:${m}:${s}`;
 }
