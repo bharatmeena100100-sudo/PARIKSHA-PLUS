@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePageRange, cleanPages } from "../src/pdfEngine.js";
+import { parsePageRange, cleanPages, detectHeadingChapters, limitChaptersToRange } from "../src/pdfEngine.js";
 import { validateMcqPayload } from "../src/aiClient.js";
 
 test("page ranges accept Hindi numerals", () => {
@@ -41,4 +41,29 @@ test("MCQ validation removes duplicate questions and duplicate options", () => {
   const result = validateMcqPayload([valid, duplicate, ambiguous]);
   assert.equal(result.length, 1);
   assert.equal(result[0].answer, "A");
+});
+
+
+test("chapter detection accepts explicit Hindi headings but ignores TOC dotted leaders", () => {
+  const chapters = detectHeadingChapters([
+    { page: 1, lines: ["अध्याय 1 : राजस्थान का परिचय", "प्रारंभिक विवरण"] },
+    { page: 2, lines: ["अध्याय 2 ........ 14", "यह विषय-सूची की पंक्ति है"] },
+    { page: 14, lines: ["अध्याय 2 : राजस्थान की भौतिक संरचना", "विस्तृत अध्ययन"] },
+    { page: 27, lines: ["अध्याय 3 : राजस्थान की जलवायु", "विस्तृत अध्ययन"] }
+  ]);
+  assert.deepEqual(chapters.map(item => item.startPage), [1, 14, 27]);
+});
+
+test("chapter detection requires evidence for ordinary numbered headings", () => {
+  assert.deepEqual(detectHeadingChapters([
+    { page: 1, lines: ["1. एक सामान्य सूची बिंदु"] }
+  ]), []);
+});
+
+test("chapter ranges are clamped to selected PDF pages", () => {
+  const chapters = limitChaptersToRange([
+    { id: "a", title: "पहला अध्याय", startPage: 1, endPage: 10 },
+    { id: "b", title: "दूसरा अध्याय", startPage: 11, endPage: 20 }
+  ], 6, 15);
+  assert.deepEqual(chapters.map(item => [item.startPage, item.endPage]), [[6, 10], [11, 15]]);
 });
