@@ -42,3 +42,5 @@ jobs:
 # Re-run validation after PDF, OCR, and chapter-selection integration.
 
 # Include progress callback integration in the branch syntax check.
+
+# Verify legacy-font OCR routing changes.
