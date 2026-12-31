@@ -288,6 +288,7 @@ async function initApp() {
           <div class="kpi-card"><div class="kpi-val">${Math.ceil(durationSec / 60)}m</div><div class="mode-sub">Duration</div></div>
           <div class="kpi-card"><div class="kpi-val">+${pos} / ${neg}</div><div class="mode-sub">Marking</div></div>
         </div>
+        ${launchPayload.notice ? `<p class="badge-warn" style="margin-bottom:8px">${escapeHtml(launchPayload.notice)}</p>` : ""}
         <p class="mode-sub">• ऊपर ⋮ आइकॉन से Question Palette खुलेगा (डिफ़ॉल्ट में बंद)।</p>
         <p class="mode-sub" style="margin-top:6px">• Source Snippet सबमिट के बाद Analysis में दिखेगा।</p>
       `;
@@ -987,7 +988,7 @@ async function initApp() {
       id: `test_${Date.now()}`,
       title: `${exam} ${packSize === "mock" ? "full mock" : "chapter test"}`,
       totalLabel: `${cleanedQuestions.length} Q`,
-      status: "Generated from PDF",
+      status: res.mockCapped ? `Capped at ${cleanedQuestions.length} Q` : "Generated from PDF",
       questions: cleanedQuestions
     };
     customTests = [newTest, ...customTests].slice(0, 8);
@@ -995,7 +996,12 @@ async function initApp() {
     renderCustomTests();
     await syncCloudNow();
 
-    openPreExamInstructions({ questions: cleanedQuestions, testId: newTest.id, packSize });
+    openPreExamInstructions({
+      questions: cleanedQuestions,
+      testId: newTest.id,
+      packSize,
+      notice: res.notice || ""
+    });
   }
 
   document.getElementById("closePreExamBtn")?.addEventListener("click", () => {
