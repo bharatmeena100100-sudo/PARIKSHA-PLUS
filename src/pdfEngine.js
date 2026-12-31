@@ -210,6 +210,8 @@ async function detectOutlineChapters(doc) {
 function detectHeadingChapters(rawPages) {
   const found = [];
   const seenTitles = new Set();
+  let explicitCount = 0;
+  let numberedCount = 0;
 
   for (const page of rawPages) {
     // Running headers can push a chapter title below the first few lines.
@@ -217,23 +219,22 @@ function detectHeadingChapters(rawPages) {
       const value = String(line || "").replace(/\s+/g, " ").trim();
       if (!looksLikeChapterHeading(value)) continue;
 
+      const isExplicit = /^(chapter|unit|lesson|module|अध्याय|इकाई|पाठ|खंड|भाग|प्रकरण)/i.test(value);
+      const isNumbered = /^[०-९\d]+\s*[.)-]/.test(value);
       const title = cleanHeading(value);
       const key = title.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
       if (!key || seenTitles.has(key)) continue;
 
       seenTitles.add(key);
+      if (isExplicit) explicitCount += 1;
+      else if (isNumbered) numberedCount += 1;
       found.push({ title, startPage: page.page });
       break;
     }
   }
 
   // A lone numbered list item is not enough evidence of a chapter boundary.
-  const explicit = found.filter((item) =>
-    /^(chapter|unit|lesson|module|अध्याय|इकाई|पाठ|खंड|भाग|प्रकरण)/i.test(item.title)
-  );
-  const numbered = found.filter((item) => /^[०-९\d]+\s*[.)-]/.test(item.title));
-
-  if (!explicit.length && numbered.length < 2) return [];
+  if (!explicitCount && numberedCount < 2) return [];
   return found;
 }
 
