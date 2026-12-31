@@ -106,7 +106,7 @@ function getAllPages(pdfs, selectedChapterIds = []) {
 }
 
 function buildCoverageBatches(pages, requestedCount) {
-  const batchCount = Math.max(1, Math.ceil(requestedCount / 10));
+  const batchCount = Math.min(pages.length, Math.max(1, Math.ceil(requestedCount / 10)));
   const batches = [];
   for (let i = 0; i < batchCount; i++) {
     const start = Math.floor(i * pages.length / batchCount);
@@ -176,7 +176,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
   const key = cleanKey(apiKey);
   if (!key || key.length < 15 || key.startsWith("http")) return { ok: false, reason: "no_key", message: "कृपया BYOK में सही Gemini API Key पेस्ट करके Save करें।" };
   const pages = getAllPages(pdfs, selectedChapterIds);
-  if (!pages.length) return { ok: false, reason: "no_pdf_text", message: "PDF से उपयोगी टेक्स्ट नहीं मिला। स्कैन की गई PDF के लिए OCR सपोर्ट अभी आवश्यक है।" };
+  if (!pages.length) return { ok: false, reason: "no_pdf_text", message: "चुनी गई PDF या अध्यायों से उपयोगी टेक्स्ट नहीं मिला। PDF स्कैन, खराब फ़ॉन्ट या बहुत कम टेक्स्ट वाली हो सकती है।" };
 
   const examName = exam || "RRB JE CBT-2";
   const requestedCount = Math.max(1, Math.min(120, Number(count) || 15));
