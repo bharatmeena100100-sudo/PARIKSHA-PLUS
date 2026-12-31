@@ -104,7 +104,7 @@ export async function pushCloudSnapshot(uid, payload) {
   await setDoc(
     ref,
     {
-      ...payload,
+      ...JSON.parse(JSON.stringify(payload)),
       updatedAt: serverTimestamp()
     },
     { merge: true }

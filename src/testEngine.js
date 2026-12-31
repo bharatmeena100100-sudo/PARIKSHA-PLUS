@@ -1,25 +1,5 @@
-export const EXAM_PROFILES = {
-  "RRB JE CBT-2": {
-    durationSec: 120 * 60,
-    marking: { correct: 1, wrong: -0.25, unattempted: 0 },
-    slowThresholdSec: 90
-  },
-  "RSSB JE": {
-    durationSec: 120 * 60,
-    marking: { correct: 1, wrong: -0.33, unattempted: 0 },
-    slowThresholdSec: 90
-  },
-  "SSC JE": {
-    durationSec: 120 * 60,
-    marking: { correct: 1, wrong: -0.25, unattempted: 0 },
-    slowThresholdSec: 90
-  },
-  "GATE": {
-    durationSec: 180 * 60,
-    marking: { correct: 1, wrong: -0.33, unattempted: 0 },
-    slowThresholdSec: 90
-  }
-};
+import { PRESETS as EXAM_PROFILES } from "./examBlueprint.js";
+export { EXAM_PROFILES };
 
 export function getExamProfile(examName = "RRB JE CBT-2") {
   return EXAM_PROFILES[examName] || EXAM_PROFILES["RRB JE CBT-2"];
@@ -35,7 +15,8 @@ export function createTestSession(
   const normalizedMarking = {
     correct: Number(marking?.correct ?? profile.marking.correct),
     wrong: Number(marking?.wrong ?? profile.marking.wrong),
-    unattempted: Number(marking?.unattempted ?? profile.marking.unattempted ?? 0)
+    unattempted: Number(marking?.unattempted ?? profile.marking.unattempted ?? 0),
+    skipped: Number(marking?.skipped ?? 0)
   };
 
   const visited = {};
@@ -49,6 +30,7 @@ export function createTestSession(
   }
 
   return {
+    skipKey: options.skipKey || null,
     exam: options.exam || "RRB JE CBT-2",
     mode: options.mode || "exam", // "exam" | "practice"
     questions: safeQuestions,
@@ -71,16 +53,7 @@ export function goToQuestion(session, targetIndex) {
   const total = session.questions.length;
   if (!total) return session;
   const clampedIdx = Math.max(0, Math.min(Number(targetIndex) || 0, total - 1));
-  const currentQ = session.questions[session.index];
   const nextQ = session.questions[clampedIdx];
-
-  const questionTimes = { ...session.questionTimes };
-  if (currentQ?.id) {
-    questionTimes[currentQ.id] = Math.max(
-      0,
-      Number(questionTimes[currentQ.id] || 0) + Number(session.questionSec || 0)
-    );
-  }
 
   const visited = { ...session.visited };
   if (nextQ?.id) visited[nextQ.id] = true;
@@ -88,9 +61,9 @@ export function goToQuestion(session, targetIndex) {
   return {
     ...session,
     index: clampedIdx,
-    questionSec: 0,
-    visited,
-    questionTimes
+    // resume this question's own clock
+    questionSec: Number(session.questionTimes?.[nextQ?.id] || 0),
+    visited
   };
 }
 
@@ -159,6 +132,8 @@ export function getPaletteStatus(session, questionId) {
   return "not_visited";
 }
 
+export const isSkip = (session, picked) => !picked || picked === session.skipKey;
+
 export function calculateScore(session) {
   const questions = Array.isArray(session.questions) ? session.questions : [];
   const marking = session.marking || { correct: 1, wrong: -0.25, unattempted: 0 };
@@ -172,9 +147,10 @@ export function calculateScore(session) {
 
   for (const q of questions) {
     const picked = session.answers?.[q.id];
-    if (!picked) {
+    if (isSkip(session, picked)) {
       unattempted += 1;
-      const pen = Number(marking.unattempted || 0);
+      // blank and the explicit "not attempted" option are priced separately
+      const pen = Number((picked ? marking.skipped : marking.unattempted) || 0);
       rawScore += pen;
       penaltyApplied += Math.abs(pen);
       continue;
@@ -224,9 +200,9 @@ export function buildAttemptAnalytics(session) {
     const isSlow = timeSpent >= threshold;
     const picked = session.answers?.[q.id];
     const isMarked = Boolean(session.markedForReview?.[q.id]);
-    const isCorrect = Boolean(picked && picked === q.answer);
-    const isWrong = Boolean(picked && picked !== q.answer);
-    const isSkipped = !picked;
+    const isSkipped = isSkip(session, picked);
+    const isCorrect = !isSkipped && picked === q.answer;
+    const isWrong = !isSkipped && picked !== q.answer;
 
     if (isSlow) {
       flaggedQuestions.push({ id: q.id, timeSpentSec: timeSpent });
@@ -284,6 +260,12 @@ export function buildAttemptAnalytics(session) {
     topicBreakdown,
     submittedAt: new Date().toISOString()
   };
+}
+
+export function formatMark(value) {
+  const n = Number(value) || 0;
+  if (Math.abs(Math.abs(n) - 1 / 3) < 0.004) return (n < 0 ? "-" : "+") + "1/3";
+  return (n > 0 ? "+" : "") + Number(n.toFixed(2));
 }
 
 export function formatHms(totalSec) {
