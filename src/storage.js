@@ -81,7 +81,6 @@ const newestFirst = (l) => l.sort((a, b) => String(b.submittedAt).localeCompare(
 
 export async function init() {
   for (const k of Object.keys(mem)) mem[k] = await getAll(k);
-  // one-time copy from the old keys, which are left in place
   if (!legacy("pariksha_v2_migrated", false)) {
     importBackup({
       attempts: legacy("pariksha_attempts_v1", []),
@@ -93,7 +92,6 @@ export async function init() {
   }
   newestFirst(mem.attempts);
 }
-// merges by id; records already on this device win
 const DELETED = "pariksha_v2_deleted";
 export const getTombstone = () => legacy(DELETED, { clearedAt: "", ids: [] });
 function setTombstone(t) {
@@ -209,6 +207,3 @@ export function upsertMistakesFromSession(session, analytics, testMeta = {}) {
   safeWriteJson(STORAGE_KEYS.mistakes, next);
   return next;
 }
-
-
-
