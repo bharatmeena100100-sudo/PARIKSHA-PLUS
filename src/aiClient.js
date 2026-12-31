@@ -172,7 +172,7 @@ function questionPrompt({ examName, mode, examLang, count, context }) {
   ].join("\n\n");
 }
 
-export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, examLang = "en", enableQaPass = true, selectedChapterIds = [] }) {
+export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, examLang = "en", enableQaPass = true, selectedChapterIds = [], onProgress }) {
   const key = cleanKey(apiKey);
   if (!key || key.length < 15 || key.startsWith("http")) return { ok: false, reason: "no_key", message: "कृपया BYOK में सही Gemini API Key पेस्ट करके Save करें।" };
   const pages = getAllPages(pdfs, selectedChapterIds);
@@ -186,7 +186,9 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
   const allQuestions = [];
   const models = [];
   let failedBatches = 0;
-  for (const batch of batches) {
+  for (let batchIndex = 0; batchIndex < batches.length; batchIndex += 1) {
+    const batch = batches[batchIndex];
+    if (typeof onProgress === "function") onProgress({ stage: "generation", current: batchIndex + 1, total: batches.length });
     const prompt = questionPrompt({ examName, mode, examLang, count: batch.count, context: batch.context });
     const response = await callGeminiWithFallback({ key, prompt, temperature: 0.22 });
     if (!response.ok) {
@@ -213,6 +215,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     const reviewedAll = [];
     let qaCompleted = true;
     for (let offset = 0; offset < unique.length; offset += 35) {
+      if (typeof onProgress === "function") onProgress({ stage: "quality-review", current: Math.floor(offset / 35) + 1, total: Math.ceil(unique.length / 35) });
       const slice = unique.slice(offset, offset + 35);
       const qaPrompt = [
         "Review these exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Return only a JSON array in the same schema.",
