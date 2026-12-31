@@ -105,6 +105,36 @@ function validateBatchPayload(items, batch, examName) {
 }
 
 
+function validateReviewedPayload(items, sourcePages, examName) {
+  if (!Array.isArray(items)) return [];
+  const candidates = sourcePages.map(page => ({
+    pdfId: String(page.pdfId || ""),
+    page: Number(page.page),
+    text: String(page.text || "").replace(/\\s+/g, " ").trim().toLowerCase()
+  }));
+  const result = [];
+  const seen = new Set();
+  for (const raw of items) {
+    const question = normalizeQuestion(raw, { exam: examName });
+    if (!question) continue;
+    const pageMatch = String(question.sourcePage || "").match(/\\d+/g);
+    const pageNumber = pageMatch?.length ? Number(pageMatch[pageMatch.length - 1]) : NaN;
+    const pdfId = String(question.note_ref?.pdf_id || "");
+    const snippet = String(question.snippet || "").replace(/\\s+/g, " ").trim().toLowerCase();
+    if (!Number.isFinite(pageNumber) || snippet.length < 12) continue;
+    const source = candidates.find(page =>
+      page.pdfId === pdfId && page.page === pageNumber && page.text.includes(snippet)
+    );
+    if (!source) continue;
+    const key = question.question.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    question.note_ref = { pdf_id: source.pdfId, page_no: question.sourcePage, snippet: question.snippet };
+    result.push(question);
+  }
+  return result;
+}
+
 function getAllPages(pdfs, selectedChapterIds = []) {
   const pages = [];
   for (const pdf of (pdfs || []).slice(0, 3)) {
@@ -245,7 +275,13 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
         reviewedAll.push(...reviewed);
       } catch { qaCompleted = false; break; }
     }
-    if (qaCompleted && reviewedAll.length) unique = validateMcqPayload(reviewedAll, { exam: examName });
+    if (qaCompleted && reviewedAll.length) {
+      const sourceVerifiedReview = validateReviewedPayload(reviewedAll, pages, examName);
+      // Keep the original source-verified questions if review output loses or changes evidence.
+      if (sourceVerifiedReview.length >= Math.max(1, Math.floor(unique.length * 0.65))) {
+        unique = sourceVerifiedReview;
+      }
+    }
   }
 
   const finalItems = unique.slice(0, requestedCount);
