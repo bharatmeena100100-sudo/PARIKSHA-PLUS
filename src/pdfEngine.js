@@ -306,30 +306,35 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress) {
     worker = await createOcrWorker();
     for (let index = 0; index < pageNumbers.length; index += 1) {
       const pageNumber = pageNumbers[index];
+      let page;
+      let canvas;
       try {
-        const page = await doc.getPage(pageNumber);
+        page = await doc.getPage(pageNumber);
         const viewport = page.getViewport({ scale: 1.65 });
-        const canvas = document.createElement("canvas");
+        canvas = document.createElement("canvas");
         canvas.width = Math.ceil(viewport.width);
         canvas.height = Math.ceil(viewport.height);
         const context = canvas.getContext("2d", { alpha: false });
         if (!context) throw new Error("Canvas unavailable");
         await page.render({ canvasContext: context, viewport }).promise;
         const result = await worker.recognize(canvas);
-        const text = String(result?.data?.text || "").replace(/\s+/g, " ").trim().normalize("NFC");
+        const text = String(result?.data?.text || "").replace(/\\s+/g, " ").trim().normalize("NFC");
         if (calculatePageQuality(text).usable) pages.push({ page: pageNumber, text, ocr: true });
         else failed.push(pageNumber);
-        canvas.width = 0;
-        canvas.height = 0;
-        page.cleanup?.();
       } catch {
         failed.push(pageNumber);
+      } finally {
+        // Release large render buffers even when rendering or OCR fails.
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+        page?.cleanup?.();
       }
       if (typeof onProgress === "function") {
         onProgress({ stage: "ocr", current: index + 1, total: pageNumbers.length, page: pageNumber });
       }
-    }
-  } finally {
+    }  } finally {
     if (worker) await worker.terminate().catch(() => {});
   }
   return { pages, failed };
@@ -483,7 +488,8 @@ export async function extractPdfPagesText(
       engineVersion: PDF_ENGINE_VERSION,
       diagnostics: {
         pagesProcessed: pageQuality.length,
-        pagesNeedingOcr: ocrFailedPages,
+        pagesNeedingOcr: ocrTargets,
+        ocrFailedPages: failedPages,
         ocrPagesProcessed: ocrPages.length,
         lowQualityPages: failedPages,
         extractedCharacters: cleanedPages.reduce((sum, page) => sum + String(page.text || "").length, 0),
