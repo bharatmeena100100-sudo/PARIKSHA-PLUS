@@ -821,18 +821,24 @@ async function initApp() {
         if (!nextRange) return;
         const progressText = document.getElementById("pdfProgressText");
         if (progressText) progressText.textContent = "PDF पेज दोबारा पढ़े जा रहे हैं…";
-        pdfs = await updatePdfRange(pdfs, id, nextRange, {
-          onProgress: (progress) => {
-            if (progressText) progressText.textContent = progress.stage === "ocr"
-              ? "OCR: पेज " + progress.current + "/" + progress.total + " पढ़े जा रहे हैं…"
-              : "PDF: पेज " + progress.current + "/" + progress.total + " पढ़े जा रहे हैं…";
-          }
-        });
-        if (progressText) progressText.textContent = "";
-        selectedChapterIds = selectedChapterIds.filter((value) => !value.startsWith(String(id) + ":"));
-        cache.saveState({ pdfs: sanitizePdfs(pdfs), selectedChapterIds });
-        renderPdfList();
-        renderNotesSummary();
+        try {
+          pdfs = await updatePdfRange(pdfs, id, nextRange, {
+            onProgress: (progress) => {
+              if (progressText) progressText.textContent = progress.stage === "ocr"
+                ? "OCR: पेज " + progress.current + "/" + progress.total + " पढ़े जा रहे हैं…"
+                : "PDF: पेज " + progress.current + "/" + progress.total + " पढ़े जा रहे हैं…";
+            }
+          });
+          selectedChapterIds = selectedChapterIds.filter((value) => !value.startsWith(String(id) + ":"));
+          cache.saveState({ pdfs: sanitizePdfs(pdfs), selectedChapterIds });
+          renderPdfList();
+          renderNotesSummary();
+        } catch (error) {
+          console.error("PDF range update failed:", error);
+          window.alert("PDF पेज दोबारा पढ़ने में समस्या आई: " + String(error?.message || error));
+        } finally {
+          if (progressText?.isConnected) progressText.textContent = "";
+        }
       });
     });
   }
@@ -1024,20 +1030,28 @@ async function initApp() {
       genTestBtn.textContent = "Generating...";
     }
     const targetCount = packSize === "mock" ? 120 : 15;
-    const res = await generateMockQuestions({
-      exam, mode, count: targetCount, pdfs, apiKey,
-      examLang: document.getElementById("examLang")?.value,
-      selectedChapterIds,
-      onProgress: (progress) => {
-        if (!genTestBtn) return;
-        genTestBtn.textContent = progress.stage === "quality-review"
-          ? "Reviewing " + progress.current + "/" + progress.total
-          : "AI Batch " + progress.current + "/" + progress.total;
+    let res;
+    try {
+      res = await generateMockQuestions({
+        exam, mode, count: targetCount, pdfs, apiKey,
+        examLang: document.getElementById("examLang")?.value,
+        selectedChapterIds,
+        onProgress: (progress) => {
+          if (!genTestBtn) return;
+          genTestBtn.textContent = progress.stage === "quality-review"
+            ? "Reviewing " + progress.current + "/" + progress.total
+            : "AI Batch " + progress.current + "/" + progress.total;
+        }
+      });
+    } catch (error) {
+      console.error("Mock generation failed:", error);
+      window.alert(tr("सवाल जनरेट नहीं हो सके। कृपया दोबारा प्रयास करें।", lang));
+      return;
+    } finally {
+      if (genTestBtn) {
+        genTestBtn.disabled = false;
+        genTestBtn.textContent = I18N[lang]?.genTest || "Generate Test";
       }
-    });
-    if (genTestBtn) {
-      genTestBtn.disabled = false;
-      genTestBtn.textContent = I18N[lang]?.genTest || "Generate Test";
     }
     if (!res.ok) {
       window.alert(tr(res.message || "सवाल जनरेट नहीं हो सके।", lang));
