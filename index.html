@@ -134,10 +134,11 @@
       padding: 12px 14px; margin-bottom: 10px; display: flex; flex-wrap: wrap;
       justify-content: space-between; align-items: center; gap: 8px; min-width: 0; max-width: 100%; overflow: hidden;
     }
-    .pdf-item > * { min-width: 0; max-width: 100%; }
+    .pdf-item > div { flex: 1 1 auto; min-width: 0; max-width: 100%; }
     .pdf-item .pdf-name,
     .pdf-item strong,
     .pdf-item span { overflow-wrap: anywhere; word-break: break-word; }
+    .pdf-remove-btn { flex: none; }
     .btn-primary {
       width: 100%; background: var(--primary); color: var(--primary-ink, #fff); border: none;
       border-radius: 14px; padding: 15px; font-size: 16px; font-weight: 700; cursor: pointer; margin-bottom: 10px;
@@ -255,6 +256,7 @@
       .opt-card { padding: 10px 12px; font-size: 14.5px; }
     }
     #customExam, #examLang {
+      display: block;
       width: 100%;
       min-width: 0;
       margin-bottom: 10px;
@@ -265,10 +267,23 @@
       color: var(--text);
       font: inherit;
     }
+    #customExam { margin-bottom: 16px; }
     #customExam:focus, #examLang:focus {
       outline: 2px solid var(--teal);
       outline-offset: 1px;
     }
+
+    .view-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+    .view-nav .active { background: var(--teal); color: #fff; }
+    #tab-tests[data-view="saved"] .tests-history,
+    #tab-tests[data-view="history"] .test-card { display: none !important; }
+    #tab-progress:not([data-view="overview"]) #liveProgressBox,
+    #tab-progress:not([data-view="analysis"]) #attemptAnalysisBox,
+    #tab-progress:not([data-view="mistakes"]) #mistakeNotebookBox,
+    #tab-progress:not([data-view="account"]) :is(#accountSyncBox, #openAuthBtn, #openByokBtn, #resetDataBtn) { display: none !important; }
+    #submitDialog { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; padding: 16px; background: rgba(0,0,0,.6); }
+    #submitDialog.hidden { display: none !important; }
+    .submit-card { width: 100%; max-width: 448px; display: grid; gap: 10px; padding: 20px; border-radius: 20px; background: var(--surface); color: var(--text); }
   </style>
 </head>
 <body>
@@ -345,25 +360,40 @@
       </div>
     </section>
 
-    <section id="tab-tests" class="hidden">
+    <section id="tab-tests" class="hidden" data-view="saved">
       <h1 class="brand" style="margin-bottom:4px" data-i18n="navTests">Tests</h1>
+      <div class="view-nav" data-views>
+        <button type="button" class="pill-btn" data-view-btn="saved">Saved Tests</button>
+        <button type="button" class="pill-btn" data-view-btn="history">Attempt History</button>
+        <button type="button" class="pill-btn" data-view-btn="create">Create Test</button>
+      </div>
       <p class="mode-sub" style="margin-bottom:16px">आपके बनाए और सबमिट किए गए टेस्ट</p>
       <div id="generatedTestsList"></div>
     </section>
 
-    <section id="tab-progress" class="hidden">
+    <section id="tab-progress" class="hidden" data-view="overview">
       <h1 class="brand" style="margin-bottom:4px" data-i18n="navProgress">Progress</h1>
+      <div class="view-nav" data-views>
+        <button type="button" class="pill-btn" data-view-btn="overview">Overview</button>
+        <button type="button" class="pill-btn" data-view-btn="analysis">Attempt Analysis</button>
+        <button type="button" class="pill-btn" data-view-btn="mistakes">Mistake Notebook</button>
+        <button type="button" class="pill-btn" data-view-btn="account">Account & Sync</button>
+      </div>
       <p class="mode-sub" id="cloudSyncBadge" style="margin-bottom:14px">Cloud: Local only (Login to sync)</p>
       <div id="liveProgressBox"></div>
       <div id="attemptAnalysisBox" style="margin-top:14px"></div>
       <div id="mistakeNotebookBox" style="margin-top:14px"></div>
+      <div id="accountSyncBox" class="mode-card" style="display:block;cursor:default">
+        <p class="mode-title">Account & Cloud Isolation</p>
+        <p class="mode-sub">हर यूज़र का डेटा Firestore में <code>users/{uid}</code> के तहत अलग रहता है।</p>
+      </div>
       <button class="btn-outline" id="openAuthBtn" style="margin-top:14px;border-radius:14px" type="button">Cloud Account / Login</button>
       <button class="pill-btn" id="openByokBtn" style="width:100%;margin-top:8px;border-radius:14px" type="button">API Key (BYOK)</button>
       <button class="pill-btn" id="resetDataBtn" style="width:100%;margin-top:8px;border-radius:14px" type="button">Clear Local History</button>
     </section>
   </div>
 
-  <!-- CBT EXAM RUNNER (No snippet button during exam; snippet is in Analysis) -->
+  <!-- CBT EXAM RUNNER -->
   <section id="playerView" class="app-shell hidden">
     <div class="topbar">
       <div>
@@ -471,6 +501,6 @@
   </nav>
 
   <script type="module" src="./src/app.js"></script>
-  <dialog id="submitDialog"><p id="submitCounts"></p><form method="dialog"><button id="submitCancel" value="cancel"></button> <button id="submitOk" value="ok"></button></form></dialog>
+  <div id="submitDialog" class="hidden" role="dialog" aria-modal="true" aria-labelledby="submitCounts"><div class="submit-card"><p id="submitCounts"></p><button class="btn-outline" id="submitCancel" type="button"></button><button class="btn-primary" id="submitOk" type="button"></button></div></div>
 </body>
 </html>
