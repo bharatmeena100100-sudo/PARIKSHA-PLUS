@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, detectHeadingChapters, limitChaptersToRange } from "../src/pdfEngine.js";
-import { validateMcqPayload, buildCoverageBatches } from "../src/aiClient.js";
+import { validateMcqPayload, buildCoverageBatches, questionPrompt } from "../src/aiClient.js";
 
 test("page ranges accept Hindi numerals", () => {
   assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12 });
@@ -92,4 +92,17 @@ test("coverage batching preserves every source page exactly once", () => {
 
 test("coverage batching handles empty input safely", () => {
   assert.deepEqual(buildCoverageBatches([], 20), []);
+});
+
+
+test("strict and PYQ-pattern modes receive distinct grounded instructions", () => {
+  const common = { examName: "RAS Pre", examLang: "hi", count: 5, context: "[PDF page 1] राजस्थान का भूगोल" };
+  const strict = questionPrompt({ ...common, mode: "strict" });
+  const pyq = questionPrompt({ ...common, mode: "pyq" });
+  assert.match(strict, /Strict PDF-based practice/);
+  assert.match(strict, /directly testing the concepts/);
+  assert.match(pyq, /PYQ-pattern \/ exam-standard practice/);
+  assert.match(pyq, /NOT actual previous-year questions/);
+  assert.match(pyq, /exam-like formats/);
+  assert.match(pyq, /Do not introduce outside facts/);
 });
