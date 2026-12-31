@@ -754,6 +754,7 @@ async function initApp() {
         pdfs.length >= MAX_PDFS ? "disabled" : ""
       }>${pdfs.length >= MAX_PDFS ? "Limit Reached (3/3)" : escapeHtml(addLabel)}</button>
       <input id="pdfFileInput" type="file" accept=".pdf,.txt,.md,.html,.htm,image/*,application/pdf" class="hidden" />
+      <small id="pdfProgressText" class="mode-sub" style="display:block;margin-top:8px" aria-live="polite"></small>
     `;
 
     pdfBox.querySelectorAll(".chapter-select").forEach((checkbox) => {
@@ -771,12 +772,33 @@ async function initApp() {
     input?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      const res = await addPdfFile(pdfs, file);
-      if (res.ok) {
-        pdfs = res.pdfs;
-        cache.saveState({ pdfs: sanitizePdfs(pdfs) });
-        renderPdfList();
-        renderNotesSummary();
+      const addButton = document.getElementById("addPdfBtn");
+      const progressText = document.getElementById("pdfProgressText");
+      if (addButton) addButton.disabled = true;
+      if (progressText) progressText.textContent = "PDF पढ़ी जा रही है…";
+      try {
+        const res = await addPdfFile(pdfs, file, {
+          onProgress: (progress) => {
+            if (!progressText) return;
+            progressText.textContent = progress.stage === "ocr"
+              ? "OCR: पेज " + progress.current + "/" + progress.total + " पढ़े जा रहे हैं…"
+              : "PDF: पेज " + progress.current + "/" + progress.total + " पढ़े जा रहे हैं…";
+          }
+        });
+        if (res.ok) {
+          pdfs = res.pdfs;
+          cache.saveState({ pdfs: sanitizePdfs(pdfs) });
+          renderPdfList();
+          renderNotesSummary();
+        } else {
+          window.alert(res.reason === "limit" ? "अधिकतम 3 PDF जोड़ी जा सकती हैं।" : "PDF अपलोड नहीं हो सकी।");
+        }
+      } catch (error) {
+        window.alert("PDF पढ़ने में समस्या आई: " + String(error?.message || error));
+      } finally {
+        if (addButton?.isConnected) addButton.disabled = false;
+        if (progressText?.isConnected) progressText.textContent = "";
+        input.value = "";
       }
     });
 
@@ -798,7 +820,8 @@ async function initApp() {
         const nextRange = window.prompt("Page range (e.g. Pages 1–20):", cur?.range || "");
         if (!nextRange) return;
         pdfs = await updatePdfRange(pdfs, id, nextRange);
-        cache.saveState({ pdfs: sanitizePdfs(pdfs) });
+        selectedChapterIds = selectedChapterIds.filter((value) => !value.startsWith(String(id) + ":"));
+        cache.saveState({ pdfs: sanitizePdfs(pdfs), selectedChapterIds });
         renderPdfList();
         renderNotesSummary();
       });
