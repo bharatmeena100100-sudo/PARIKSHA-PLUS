@@ -408,7 +408,7 @@ export async function extractPdfPagesText(
           .sort((a, b) => a.x - b.x || a.streamOrder - b.streamOrder)
           .map(item => item.text)
           .join(" ")
-          .replace(/\\s+/g, " ")
+          .replace(/\s+/g, " ")
           .trim())
         .filter(Boolean);
 
