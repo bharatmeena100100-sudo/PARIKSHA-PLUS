@@ -489,6 +489,7 @@ export async function extractPdfPagesText(
   options = {}
 ) {
   const buffer = await file.arrayBuffer();
+  if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
 
   const loadingTask = pdfjsLib.getDocument({
     data: new Uint8Array(buffer),
@@ -500,6 +501,7 @@ export async function extractPdfPagesText(
 
   try {
     doc = await loadingTask.promise;
+    if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
 
     const totalPages = doc.numPages || 1;
     const { start, end } = parsePageRange(rangeText, totalPages);
@@ -514,10 +516,12 @@ export async function extractPdfPagesText(
 
       const page = await doc.getPage(pageNumber);
       try {
+        if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
         const content = await page.getTextContent({
           normalizeWhitespace: true,
           disableCombineTextItems: false
         });
+        if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
 
         const positionedItems = [];
         let streamOrder = 0;
