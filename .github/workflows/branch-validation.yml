@@ -40,3 +40,5 @@ jobs:
             done < <(grep -oE 'from[[:space:]]+"[.]/[^"]+"' "$file" | sed -E 's/^from[[:space:]]+"([^"]+)"$/\1/' || true)
           done
 # Re-run validation after PDF, OCR, and chapter-selection integration.
+
+# Include progress callback integration in the branch syntax check.
