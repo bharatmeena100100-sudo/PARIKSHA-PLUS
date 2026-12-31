@@ -370,27 +370,46 @@ export async function extractPdfPagesText(
         disableCombineTextItems: false
       });
 
-      const lines = [];
-      let currentLine = "";
-
+      const positionedItems = [];
+      let streamOrder = 0;
       for (const item of content.items || []) {
         if (!("str" in item)) continue;
-
-        const text = String(item.str || "");
-        currentLine += text;
-
-        if (item.hasEOL) {
-          if (currentLine.trim()) lines.push(currentLine.trim());
-          currentLine = "";
-        } else {
-          currentLine += " ";
-        }
+        const text = String(item.str || "").trim();
+        if (!text) continue;
+        const transform = Array.isArray(item.transform) ? item.transform : [];
+        positionedItems.push({
+          text,
+          x: Number(transform[4] ?? 0),
+          y: Number(transform[5] ?? 0),
+          height: Math.abs(Number(item.height || transform[3] || 0)),
+          streamOrder: streamOrder++
+        });
       }
 
-      if (currentLine.trim()) lines.push(currentLine.trim());
+      positionedItems.sort((a, b) => {
+        const yDelta = b.y - a.y;
+        return Math.abs(yDelta) > 2.5 ? yDelta : a.x - b.x || a.streamOrder - b.streamOrder;
+      });
 
-      const normalizedLines = lines
-        .map((line) => line.replace(/\s+/g, " ").trim())
+      const lineBuckets = [];
+      for (const item of positionedItems) {
+        const tolerance = Math.max(2.5, Math.min(6, item.height * 0.45));
+        let line = lineBuckets.find(candidate => Math.abs(candidate.y - item.y) <= tolerance);
+        if (!line) {
+          line = { y: item.y, items: [] };
+          lineBuckets.push(line);
+        }
+        line.items.push(item);
+      }
+
+      const normalizedLines = lineBuckets
+        .sort((a, b) => b.y - a.y)
+        .map(line => line.items
+          .sort((a, b) => a.x - b.x || a.streamOrder - b.streamOrder)
+          .map(item => item.text)
+          .join(" ")
+          .replace(/\\s+/g, " ")
+          .trim())
         .filter(Boolean);
 
       const joined = normalizedLines.join(" ");
