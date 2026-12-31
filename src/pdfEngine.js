@@ -81,7 +81,7 @@ export function isNoiseLine(line) {
 export function isLegacyHindi(text) {
   const value = String(text || "");
   const hits =
-    value.match(/(?:^|[^A-Za-z])(?:ikB~?;?Øe|izeq\\[k|Hkw&|foHkkx|jktLFkku|tyok;q|izns'k|vkSj|gSa?|dks|esa|ds|dk|dh|FkkA?)(?=$|[^A-Za-z])/gi) || [];
+    value.match(/(?:^|[^A-Za-z])(?:ikB~?;?Øe|izeq\[k|Hkw&|foHkkx|jktLFkku|tyok;q|izns'k|vkSj|gSa?|dks|esa|ds|dk|dh|FkkA?)(?=$|[^A-Za-z])/gi) || [];
 
   return hits.length >= 2;
 }
