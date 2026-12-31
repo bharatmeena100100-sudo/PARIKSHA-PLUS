@@ -1,9 +1,4 @@
 
-import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.min.mjs";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc =
-  "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.worker.min.mjs";
-
 export const MAX_PDFS = 3;
 export const PDF_ENGINE_VERSION = "2.1.0";
 export const DEFAULT_PAGE_BATCH_SIZE = 12;
@@ -491,6 +486,12 @@ export async function extractPdfPagesText(
   rangeText = "All pages",
   options = {}
 ) {
+  // Load PDF.js only when a PDF is actually opened. This keeps pure
+  // text/range utilities importable in Node-based regression tests.
+  const pdfjsLib = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.min.mjs");
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.worker.min.mjs";
+
   const buffer = await file.arrayBuffer();
   if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
 
