@@ -30,7 +30,12 @@ function normalizeOptions(raw) {
   const keys = ["A", "B", "C", "D", "E"];
   if (!Array.isArray(raw) || (raw.length !== 4 && raw.length !== 5)) return null;
   const options = raw.map((item, i) => ({ key: keys[i], text: String(typeof item === "string" ? item : item?.text ?? item?.label ?? "").trim() }));
-  return options.every(x => x.text) ? options : null;
+  if (!options.every(x => x.text)) return null;
+  // Repeated choices make a single-answer MCQ ambiguous even when its answer key is valid.
+  const distinctTexts = new Set(options.map(option =>
+    option.text.normalize("NFC").toLocaleLowerCase().replace(/[\\s\\p{P}\\p{S}]+/gu, "")
+  ));
+  return distinctTexts.size === options.length ? options : null;
 }
 
 function normalizeAnswer(raw, options) {
