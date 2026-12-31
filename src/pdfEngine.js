@@ -371,75 +371,78 @@ export async function extractPdfPagesText(
       }
 
       const page = await doc.getPage(pageNumber);
-      const content = await page.getTextContent({
-        normalizeWhitespace: true,
-        disableCombineTextItems: false
-      });
-
-      const positionedItems = [];
-      let streamOrder = 0;
-      for (const item of content.items || []) {
-        if (!("str" in item)) continue;
-        const text = String(item.str || "").trim();
-        if (!text) continue;
-        const transform = Array.isArray(item.transform) ? item.transform : [];
-        positionedItems.push({
-          text,
-          x: Number(transform[4] ?? 0),
-          y: Number(transform[5] ?? 0),
-          height: Math.abs(Number(item.height || transform[3] || 0)),
-          streamOrder: streamOrder++
+      try {
+        const content = await page.getTextContent({
+          normalizeWhitespace: true,
+          disableCombineTextItems: false
         });
-      }
-
-      positionedItems.sort((a, b) => {
-        const yDelta = b.y - a.y;
-        return Math.abs(yDelta) > 2.5 ? yDelta : a.x - b.x || a.streamOrder - b.streamOrder;
-      });
-
-      const lineBuckets = [];
-      for (const item of positionedItems) {
-        const tolerance = Math.max(2.5, Math.min(6, item.height * 0.45));
-        let line = lineBuckets.find(candidate => Math.abs(candidate.y - item.y) <= tolerance);
-        if (!line) {
-          line = { y: item.y, items: [] };
-          lineBuckets.push(line);
+  
+        const positionedItems = [];
+        let streamOrder = 0;
+        for (const item of content.items || []) {
+          if (!("str" in item)) continue;
+          const text = String(item.str || "").trim();
+          if (!text) continue;
+          const transform = Array.isArray(item.transform) ? item.transform : [];
+          positionedItems.push({
+            text,
+            x: Number(transform[4] ?? 0),
+            y: Number(transform[5] ?? 0),
+            height: Math.abs(Number(item.height || transform[3] || 0)),
+            streamOrder: streamOrder++
+          });
         }
-        line.items.push(item);
-      }
-
-      const normalizedLines = lineBuckets
-        .sort((a, b) => b.y - a.y)
-        .map(line => line.items
-          .sort((a, b) => a.x - b.x || a.streamOrder - b.streamOrder)
-          .map(item => item.text)
-          .join(" ")
-          .replace(/\s+/g, " ")
-          .trim())
-        .filter(Boolean);
-
-      const joined = normalizedLines.join(" ");
-      const quality = calculatePageQuality(joined);
-
-      raw.push({
-        page: pageNumber,
-        lines: normalizedLines
-      });
-
-      pageQuality.push({
-        page: pageNumber,
-        ...quality
-      });
-
-      if (typeof options.onProgress === "function") {
-        options.onProgress({
-          current: pageNumber - start + 1,
-          total: end - start + 1,
-          page: pageNumber
+  
+        positionedItems.sort((a, b) => {
+          const yDelta = b.y - a.y;
+          return Math.abs(yDelta) > 2.5 ? yDelta : a.x - b.x || a.streamOrder - b.streamOrder;
         });
+  
+        const lineBuckets = [];
+        for (const item of positionedItems) {
+          const tolerance = Math.max(2.5, Math.min(6, item.height * 0.45));
+          let line = lineBuckets.find(candidate => Math.abs(candidate.y - item.y) <= tolerance);
+          if (!line) {
+            line = { y: item.y, items: [] };
+            lineBuckets.push(line);
+          }
+          line.items.push(item);
+        }
+  
+        const normalizedLines = lineBuckets
+          .sort((a, b) => b.y - a.y)
+          .map(line => line.items
+            .sort((a, b) => a.x - b.x || a.streamOrder - b.streamOrder)
+            .map(item => item.text)
+            .join(" ")
+            .replace(/\s+/g, " ")
+            .trim())
+          .filter(Boolean);
+  
+        const joined = normalizedLines.join(" ");
+        const quality = calculatePageQuality(joined);
+  
+        raw.push({
+          page: pageNumber,
+          lines: normalizedLines
+        });
+  
+        pageQuality.push({
+          page: pageNumber,
+          ...quality
+        });
+  
+        if (typeof options.onProgress === "function") {
+          options.onProgress({
+            current: pageNumber - start + 1,
+            total: end - start + 1,
+            page: pageNumber
+          });
+        }
+  
+      } finally {
+        page.cleanup?.();
       }
-
-      page.cleanup?.();
     }
 
     let cleanedPages = cleanPages(raw);
