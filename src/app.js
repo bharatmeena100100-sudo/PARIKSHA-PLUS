@@ -75,6 +75,44 @@ async function loadFirebaseSafe() {
   }
 }
 
+function buildQuestionReview(session, thresholdSec = 90) {
+  const skipKey = session?.skipKey || null;
+  return (session?.questions || []).map((q, idx) => {
+    const rawPicked = session.answers?.[q.id] || null;
+    const picked = rawPicked === skipKey ? null : rawPicked;
+    const isMarked = Boolean(session.markedForReview?.[q.id]);
+    const isSkipped = !picked;
+    const isWrong = Boolean(picked && picked !== q.answer);
+    const timeSpentSec = Math.max(
+      Number(session.questionTimes?.[q.id] || 0),
+      session.questions[session.index]?.id === q.id ? Number(session.questionSec || 0) : 0
+    );
+    const status = isWrong ? "wrong" : isSkipped ? "skipped" : "correct";
+    const reasons = [];
+    if (isWrong) reasons.push("wrong");
+    if (isSkipped) reasons.push("skipped");
+    if (isMarked) reasons.push("marked");
+    if (timeSpentSec >= thresholdSec) reasons.push("slow_90s");
+    const snippet = cleanSnippet(q.snippet || q.note_ref?.snippet || "");
+    return {
+      id: q.id,
+      qNo: idx + 1,
+      topic: q.topic || q.section || "General",
+      question: q.question,
+      options: q.options || [],
+      picked,
+      answer: q.answer,
+      status,
+      isMarked,
+      reasons,
+      timeSpentSec,
+      explanation: q.explanation || "",
+      sourcePage: q.sourcePage || q.note_ref?.page_no || "",
+      snippet
+    };
+  });
+}
+
 async function initApp() {
   const fb = await loadFirebaseSafe();
   const saved = cache.getState() || {};
@@ -92,6 +130,9 @@ async function initApp() {
   let mode = saved.mode || "strict";
   let packSize = saved.packSize || "chapter";
   let activeNotesFilter = "all";
+  let selectedAttemptId = null;
+  let activeReviewFilter = "mistakes";
+  let activeMistakeFilter = "all";
   let session = null;
   let pendingLaunch = null;
   let timerId = null;
@@ -125,7 +166,7 @@ async function initApp() {
 
   const router = initRouter((tab) => {
     cache.saveState({ activeTab: tab });
-    if (tab === "progress") renderProgressSummary();
+    if (tab === "progress") renderProgressTab();
     if (tab === "tests") renderCustomTests();
     if (tab === "notes") renderNotesSummary();
   });
@@ -163,8 +204,8 @@ async function initApp() {
     }
     if (cloudSyncBadge) {
       cloudSyncBadge.textContent = currentUser
-        ? `Cloud Sync Active: ${currentUser.email || currentUser.uid}`
-        : "Cloud: Local only (Login to sync)";
+        ? `Cloud Sync Active (Firestore pariksha_users): ${currentUser.email || currentUser.uid}`
+        : "Storage: IndexedDB (pariksha_v2) + Local only (Login to sync)";
     }
   }
 
@@ -236,7 +277,7 @@ async function initApp() {
           <div class="kpi-card"><div class="kpi-val">+${pos} / ${neg}</div><div class="mode-sub">Marking</div></div>
         </div>
         <p class="mode-sub">• ऊपर ⋮ आइकॉन से Question Palette खुलेगा (डिफ़ॉल्ट में बंद)।</p>
-        <p class="mode-sub" style="margin-top:6px">• समय समाप्त होने पर परीक्षा अपने-आप सबमिट होगी।</p>
+        <p class="mode-sub" style="margin-top:6px">• Source Snippet सबमिट के बाद Analysis में दिखेगा।</p>
       `;
     }
     if (detailsEl) {
@@ -373,108 +414,263 @@ async function initApp() {
     if (!list) return;
     const history = storage.getAttemptsHistory();
     const historyHtml = history.length
-      ? `<div class="mode-card" style="cursor:default;margin-top:12px"><div>
-          <p class="mode-title">Recent Attempts (${history.length})</p>
+      ? `<div class="mode-card" style="cursor:default;margin-top:12px;display:block">
+          <p class="mode-title">Recent Attempts (${history.length}) — क्लिक करके Analysis देखें</p>
           ${history
             .slice(0, 10)
             .map(
               (h) =>
-                `<small class="mode-sub" style="display:block">${escapeHtml(h.title)} • Score ${escapeHtml(h.score)} • Acc ${escapeHtml(h.accuracy)}% • 90s+ ${escapeHtml(h.slowFlagCount)}</small>`
+                `<button type="button" class="pill-btn open-attempt-analysis" data-att-id="${escapeHtml(h.id)}" style="display:block;width:100%;text-align:left;margin-top:8px;border-radius:12px">
+                  <strong>${escapeHtml(h.title)}</strong> • Score ${escapeHtml(h.score)} • Acc ${escapeHtml(h.accuracy)}% • 90s+ ${escapeHtml(h.slowFlagCount)}
+                </button>`
             )
             .join("")}
-        </div></div>`
+        </div>`
       : "";
 
     if (!customTests.length) {
       list.innerHTML = `<p class="mode-sub">अभी कोई टेस्ट नहीं बना है। PDF अपलोड करके Generate Test दबाएँ।</p>${historyHtml}`;
-      return;
+    } else {
+      list.innerHTML =
+        customTests
+          .map(
+            (t) => `
+          <div class="test-card" data-test-id="${escapeHtml(t.id)}">
+            <div><strong>${escapeHtml(t.title)}</strong><br /><span class="mode-sub">${escapeHtml(t.totalLabel)} • ${escapeHtml(t.status)}</span></div>
+            <button class="test-cta start-custom-test" type="button">Start</button>
+          </div>`
+          )
+          .join("") + historyHtml;
+
+      list.querySelectorAll(".start-custom-test").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.closest(".test-card")?.dataset.testId;
+          const found = customTests.find((t) => t.id === id);
+          if (!found || !Array.isArray(found.questions) || !found.questions.length) return;
+          openPreExamInstructions({
+            questions: sanitizeQuestions(found.questions),
+            testId: found.id,
+            packSize: found.questions.length >= 80 ? "mock" : "chapter"
+          });
+        });
+      });
     }
 
-    list.innerHTML =
-      customTests
-        .map(
-          (t) => `
-        <div class="test-card" data-test-id="${escapeHtml(t.id)}">
-          <div><strong>${escapeHtml(t.title)}</strong><br /><span class="mode-sub">${escapeHtml(t.totalLabel)} • ${escapeHtml(t.status)}</span></div>
-          <button class="test-cta start-custom-test" type="button">Start</button>
-        </div>`
-        )
-        .join("") + historyHtml;
-
-    list.querySelectorAll(".start-custom-test").forEach((btn) => {
+    list.querySelectorAll(".open-attempt-analysis").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const id = btn.closest(".test-card")?.dataset.testId;
-        const found = customTests.find((t) => t.id === id);
-        if (!found || !Array.isArray(found.questions) || !found.questions.length) return;
-        openPreExamInstructions({
-          questions: sanitizeQuestions(found.questions),
-          testId: found.id,
-          packSize: found.questions.length >= 80 ? "mock" : "chapter"
-        });
+        selectedAttemptId = btn.dataset.attId;
+        router.goTo("progress");
+        renderProgressTab();
       });
     });
   }
 
-  function renderProgressSummary() {
-    const box = document.getElementById("liveProgressBox");
+  function renderAttemptAnalysis(attempts) {
+    const box = document.getElementById("attemptAnalysisBox");
     if (!box) return;
+    if (!attempts.length) {
+      box.innerHTML = "";
+      return;
+    }
+    const current = attempts.find((a) => a.id === selectedAttemptId) || attempts[0];
+    selectedAttemptId = current.id;
+    const rows = Array.isArray(current.questionReview) ? current.questionReview : [];
+    const filtered = rows.filter((r) => {
+      if (activeReviewFilter === "mistakes") return r.status === "wrong" || r.status === "skipped" || r.isMarked;
+      if (activeReviewFilter === "slow") return (r.reasons || []).includes("slow_90s");
+      return true;
+    });
+
+    const itemsHtml = filtered.length
+      ? filtered
+          .map((r) => {
+            const snippet = cleanSnippet(r.snippet);
+            const cls = r.status === "wrong" ? "is-wrong" : r.status === "skipped" ? "is-skipped" : r.isMarked ? "is-marked" : "";
+            return `
+              <article class="review-item ${cls}">
+                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                  <strong>Q.${escapeHtml(r.qNo)} • ${escapeHtml(r.topic)}</strong>
+                  <span class="badge-warn">${escapeHtml((r.reasons || [r.status]).join(", "))} • ${escapeHtml(r.timeSpentSec)}s</span>
+                </div>
+                <p class="mode-title" style="font-size:15px;margin-top:8px">${formatMultilineHtml(formatQuestionText(r.question))}</p>
+                <p class="mode-sub" style="margin-top:6px">Your Answer: <strong>${escapeHtml(r.picked || "Not Attempted")}</strong> • Correct: <strong>${escapeHtml(r.answer)}</strong></p>
+                ${r.explanation ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${formatMultilineHtml(r.explanation)}</p>` : ""}
+                <button type="button" class="pill-btn toggle-snippet-btn" style="margin-top:8px">Source Snippet</button>
+                <div class="mode-card hidden analysis-snippet" style="margin-top:8px;cursor:default">
+                  <div>
+                    <span class="badge-teal" style="margin-top:0">${escapeHtml(r.sourcePage || "PDF")}</span>
+                    <p class="mode-sub" style="margin-top:6px">${formatMultilineHtml(snippet || "साफ़ स्रोत अंश उपलब्ध नहीं है।")}</p>
+                  </div>
+                </div>
+              </article>`;
+          })
+          .join("")
+      : `<p class="mode-sub">इस फ़िल्टर में कोई सवाल नहीं है।</p>`;
+
+    box.innerHTML = `
+      <div class="mode-card" style="display:block;cursor:default">
+        <p class="mode-title">Attempt Analysis: ${escapeHtml(current.title)}</p>
+        <p class="mode-sub">Score ${escapeHtml(current.score)} • Correct ${escapeHtml(current.correct)} • Wrong ${escapeHtml(current.wrong)} • Skipped ${escapeHtml(current.unattempted)}</p>
+        <div class="filter-row">
+          <button type="button" class="filter-pill ${activeReviewFilter === "mistakes" ? "active" : ""}" data-rev-filter="mistakes">Mistakes & Review</button>
+          <button type="button" class="filter-pill ${activeReviewFilter === "slow" ? "active" : ""}" data-rev-filter="slow">90s+ Slow</button>
+          <button type="button" class="filter-pill ${activeReviewFilter === "all" ? "active" : ""}" data-rev-filter="all">All (${rows.length})</button>
+        </div>
+        ${itemsHtml}
+      </div>`;
+
+    box.querySelectorAll("[data-rev-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeReviewFilter = btn.dataset.revFilter;
+        renderAttemptAnalysis(attempts);
+      });
+    });
+    box.querySelectorAll(".toggle-snippet-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const panel = btn.nextElementSibling;
+        if (!panel) return;
+        const hidden = panel.classList.toggle("hidden");
+        btn.textContent = hidden ? "Source Snippet" : "Hide Source Snippet";
+      });
+    });
+  }
+
+  function renderMistakeNotebook() {
+    const box = document.getElementById("mistakeNotebookBox");
+    if (!box) return;
+    const mistakes = storage.getMistakeNotebook();
+    const filtered = mistakes.filter((m) =>
+      activeMistakeFilter === "all" ? true : (m.reasons || []).includes(activeMistakeFilter)
+    );
+
+    const cardsHtml = filtered.length
+      ? filtered
+          .map((m) => {
+            const snippet = cleanSnippet(m.snippet || m.note_ref?.snippet || "");
+            return `
+              <article class="review-item is-wrong" data-mid="${escapeHtml(m.id)}">
+                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                  <strong>[${escapeHtml(m.topic)}]</strong>
+                  <span class="badge-warn">${escapeHtml((m.reasons || []).join(", "))} • ×${escapeHtml(m.repeatCount || 1)}</span>
+                </div>
+                <p class="mode-title" style="font-size:15px;margin-top:6px">${formatMultilineHtml(formatQuestionText(m.question))}</p>
+                <p class="mode-sub" style="margin-top:6px">Picked: <strong>${escapeHtml(m.picked || "Skipped")}</strong> • Answer: <strong>${escapeHtml(m.answer)}</strong></p>
+                ${m.explanation ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${formatMultilineHtml(m.explanation)}</p>` : ""}
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+                  <button type="button" class="pill-btn toggle-snippet-btn">Source Snippet</button>
+                  <button type="button" class="pill-btn resolve-mistake-btn">Resolved ✓</button>
+                </div>
+                <div class="mode-card hidden" style="margin-top:8px;cursor:default">
+                  <div>
+                    <span class="badge-teal" style="margin-top:0">${escapeHtml(m.sourcePage || m.note_ref?.page_no || "PDF")}</span>
+                    <p class="mode-sub" style="margin-top:6px">${formatMultilineHtml(snippet || "साफ़ स्रोत अंश उपलब्ध नहीं है।")}</p>
+                  </div>
+                </div>
+              </article>`;
+          })
+          .join("")
+      : `<p class="mode-sub">कोई पेंडिंग मिस्टेक नहीं है।</p>`;
+
+    box.innerHTML = `
+      <div class="mode-card" style="display:block;cursor:default">
+        <p class="mode-title">Mistake Notebook (${mistakes.length})</p>
+        <div class="filter-row">
+          <button type="button" class="filter-pill ${activeMistakeFilter === "all" ? "active" : ""}" data-m-filter="all">All</button>
+          <button type="button" class="filter-pill ${activeMistakeFilter === "wrong" ? "active" : ""}" data-m-filter="wrong">Wrong</button>
+          <button type="button" class="filter-pill ${activeMistakeFilter === "skipped" ? "active" : ""}" data-m-filter="skipped">Skipped</button>
+          <button type="button" class="filter-pill ${activeMistakeFilter === "slow_90s" ? "active" : ""}" data-m-filter="slow_90s">90s+</button>
+        </div>
+        ${cardsHtml}
+      </div>`;
+
+    box.querySelectorAll("[data-m-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeMistakeFilter = btn.dataset.mFilter;
+        renderMistakeNotebook();
+      });
+    });
+    box.querySelectorAll(".toggle-snippet-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const panel = btn.parentElement?.nextElementSibling;
+        if (!panel) return;
+        const hidden = panel.classList.toggle("hidden");
+        btn.textContent = hidden ? "Source Snippet" : "Hide Source Snippet";
+      });
+    });
+    box.querySelectorAll(".resolve-mistake-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.closest("[data-mid]")?.dataset.mid;
+        if (!id) return;
+        storage.resolveMistake(id);
+        renderProgressTab();
+        await syncCloudNow();
+      });
+    });
+  }
+
+  function renderProgressTab() {
+    const box = document.getElementById("liveProgressBox");
     const attempts = storage.getAttemptsHistory();
     const mistakes = storage.getMistakeNotebook();
 
-    if (!attempts.length) {
-      box.innerHTML = `
-        <div class="kpi-grid">
-          <div class="kpi-card"><div class="kpi-val">0</div><div class="mode-sub">Tests</div></div>
-          <div class="kpi-card"><div class="kpi-val">0%</div><div class="mode-sub">Accuracy</div></div>
-          <div class="kpi-card"><div class="kpi-val">${mistakes.length}</div><div class="mode-sub">Mistakes</div></div>
-        </div>
-        <div class="mode-card" style="display:block;cursor:default">
-          <p class="mode-title">अभी कोई अटेम्प्ट सेव नहीं है</p>
-          <p class="mode-sub">टेस्ट सबमिट करने पर यहाँ लाइव स्कोर बार और टॉपिक एक्यूरेसी दिखेगी।</p>
-        </div>`;
-      return;
+    if (box) {
+      if (!attempts.length) {
+        box.innerHTML = `
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-val">0</div><div class="mode-sub">Tests</div></div>
+            <div class="kpi-card"><div class="kpi-val">0%</div><div class="mode-sub">Accuracy</div></div>
+            <div class="kpi-card"><div class="kpi-val">${mistakes.length}</div><div class="mode-sub">Mistakes</div></div>
+          </div>
+          <div class="mode-card" style="display:block;cursor:default">
+            <p class="mode-title">अभी कोई अटेम्प्ट सेव नहीं है</p>
+            <p class="mode-sub">टेस्ट सबमिट करने पर यहाँ स्कोर, Analysis और Mistake Notebook दिखेगी।</p>
+          </div>`;
+      } else {
+        const avgAcc = (attempts.reduce((sum, a) => sum + Number(a.accuracy || 0), 0) / attempts.length).toFixed(1);
+        const latest = attempts.find((a) => a.id === selectedAttemptId) || attempts[0];
+        const recentBars = attempts.slice(0, 6).reverse();
+        const maxScore = Math.max(1, ...recentBars.map((a) => Math.max(0, Number(a.score || 0))));
+        const barsHtml = recentBars
+          .map((a) => {
+            const s = Number(a.score || 0);
+            const pct = Math.max(8, Math.min(100, Math.round((Math.max(0, s) / maxScore) * 100)));
+            return `<div class="bar-col"><small>${escapeHtml(s)}</small><div class="bar-fill" style="height:${pct}%"></div></div>`;
+          })
+          .join("");
+
+        const topWeak = (latest.topicBreakdown || []).slice(0, 3);
+        const topicsHtml = topWeak.length
+          ? topWeak
+              .map(
+                (t) => `
+                <div style="margin-bottom:10px">
+                  <div style="display:flex;justify-content:space-between"><span>${escapeHtml(t.topic)}</span><strong>${escapeHtml(t.accuracy)}%</strong></div>
+                  <div class="topic-bar"><div class="topic-fill" style="width:${Math.min(100, Math.max(0, Number(t.accuracy || 0)))}%"></div></div>
+                </div>`
+              )
+              .join("")
+          : `<small class="mode-sub">टॉपिक डेटा उपलब्ध नहीं है।</small>`;
+
+        box.innerHTML = `
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-val">${attempts.length}</div><div class="mode-sub">Tests</div></div>
+            <div class="kpi-card"><div class="kpi-val">${avgAcc}%</div><div class="mode-sub">Accuracy</div></div>
+            <div class="kpi-card"><div class="kpi-val">${mistakes.length}</div><div class="mode-sub">Mistakes</div></div>
+          </div>
+          <div class="mode-card" style="display:block;cursor:default">
+            <p class="mode-title">Score trend (last ${recentBars.length})</p>
+            <div class="bars-wrap">${barsHtml}</div>
+          </div>
+          <div class="mode-card" style="display:block;cursor:default">
+            <p class="mode-title" style="margin-bottom:10px">Latest: ${escapeHtml(latest.title)} (Score ${escapeHtml(latest.score)})</p>
+            <span class="badge-teal" style="margin-bottom:12px">Weakest Topic: ${escapeHtml(latest.weakestTopic || "General")}</span>
+            ${topicsHtml}
+          </div>`;
+      }
     }
 
-    const avgAcc = (attempts.reduce((sum, a) => sum + Number(a.accuracy || 0), 0) / attempts.length).toFixed(1);
-    const latest = attempts[0];
-    const recentBars = attempts.slice(0, 6).reverse();
-    const maxScore = Math.max(1, ...recentBars.map((a) => Math.max(0, Number(a.score || 0))));
-    const barsHtml = recentBars
-      .map((a) => {
-        const s = Number(a.score || 0);
-        const pct = Math.max(8, Math.min(100, Math.round((Math.max(0, s) / maxScore) * 100)));
-        return `<div class="bar-col"><small>${escapeHtml(s)}</small><div class="bar-fill" style="height:${pct}%"></div></div>`;
-      })
-      .join("");
-
-    const topWeak = (latest.topicBreakdown || []).slice(0, 3);
-    const topicsHtml = topWeak.length
-      ? topWeak
-          .map(
-            (t) => `
-            <div style="margin-bottom:10px">
-              <div style="display:flex;justify-content:space-between"><span>${escapeHtml(t.topic)}</span><strong>${escapeHtml(t.accuracy)}%</strong></div>
-              <div class="topic-bar"><div class="topic-fill" style="width:${Math.min(100, Math.max(0, Number(t.accuracy || 0)))}%"></div></div>
-            </div>`
-          )
-          .join("")
-      : `<small class="mode-sub">टॉपिक डेटा उपलब्ध नहीं है।</small>`;
-
-    box.innerHTML = `
-      <div class="kpi-grid">
-        <div class="kpi-card"><div class="kpi-val">${attempts.length}</div><div class="mode-sub">Tests</div></div>
-        <div class="kpi-card"><div class="kpi-val">${avgAcc}%</div><div class="mode-sub">Accuracy</div></div>
-        <div class="kpi-card"><div class="kpi-val">${mistakes.length}</div><div class="mode-sub">Mistakes</div></div>
-      </div>
-      <div class="mode-card" style="display:block;cursor:default">
-        <p class="mode-title">Score trend (last ${recentBars.length})</p>
-        <div class="bars-wrap">${barsHtml}</div>
-      </div>
-      <div class="mode-card" style="display:block;cursor:default">
-        <p class="mode-title" style="margin-bottom:10px">Latest: ${escapeHtml(latest.title)} (Score ${escapeHtml(latest.score)})</p>
-        <span class="badge-teal" style="margin-bottom:12px">Weakest Topic: ${escapeHtml(latest.weakestTopic || "General")}</span>
-        ${topicsHtml}
-      </div>`;
+    renderAttemptAnalysis(attempts);
+    renderMistakeNotebook();
   }
 
   function renderPalette() {
@@ -630,15 +826,6 @@ async function initApp() {
       markBtn.textContent = isMarked ? "Marked ✓" : "Mark for Review & Next";
     }
 
-    const snippetBox = document.getElementById("snippetBox");
-    if (snippetBox) {
-      const safeSnippet = cleanSnippet(q.snippet);
-      const expText = q.explanation
-        ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${formatMultilineHtml(q.explanation)}</p>`
-        : "";
-      snippetBox.innerHTML = `<span class="badge-teal" style="margin-top:0">${escapeHtml(q.sourcePage || "")}</span><p class="mode-sub" style="margin-top:8px">${formatMultilineHtml(safeSnippet)}</p>${expText}`;
-    }
-
     const prevBtn = document.getElementById("prevQuestionBtn");
     if (prevBtn) prevBtn.disabled = session.index <= 0;
 
@@ -648,9 +835,6 @@ async function initApp() {
     }
 
     player.scrollTop = 0;
-    const bodyScroll = player.querySelector(".player-body, .player-content, main") || player;
-    if (bodyScroll !== player) bodyScroll.scrollTop = 0;
-
     updateTimerUi();
     renderPalette();
   }
@@ -661,18 +845,25 @@ async function initApp() {
     document.getElementById("submitDialog")?.close("cancel");
     stopPlayerTimer();
     const analytics = buildAttemptAnalytics(session);
+    const questionReview = buildQuestionReview(session, session.slowThresholdSec || 90);
     const testObj = customTests.find((t) => t.id === session.activeTestId);
     const title = testObj?.title || `${exam} Practice`;
+    const attemptId = `att_${Date.now()}`;
 
     storage.saveAttemptRecord({
+      id: attemptId,
       testId: session.activeTestId || "",
       title,
       exam,
       mode: session.mode,
       submitReason: reason,
-      ...analytics
+      ...analytics,
+      questionReview
     });
     storage.upsertMistakesFromSession(session, analytics, { exam });
+
+    selectedAttemptId = attemptId;
+    activeReviewFilter = "mistakes";
 
     customTests = customTests.map((t) =>
       t.id === session.activeTestId ? { ...t, status: lang === "en"
@@ -681,7 +872,7 @@ async function initApp() {
     );
     storage.saveTests(customTests);
     renderCustomTests();
-    renderProgressSummary();
+    renderProgressTab();
     await syncCloudNow();
     session = null;
     isSubmitting = false;
@@ -889,15 +1080,6 @@ async function initApp() {
     renderPlayerQuestion();
   });
 
-  const snippetBtn = document.getElementById("snippetBtn");
-  const snippetBox = document.getElementById("snippetBox");
-  snippetBtn?.addEventListener("click", () => {
-    if (!snippetBox) return;
-    snippetBox.style.display = "";
-    const hidden = snippetBox.classList.toggle("hidden");
-    snippetBtn.textContent = hidden ? "Source Snippet" : "Hide Source Snippet";
-  });
-
   document.getElementById("smartMergeBtn")?.addEventListener("click", () => {
     renderNotesSummary();
     router.goTo("notes");
@@ -913,7 +1095,7 @@ async function initApp() {
         questions: sanitizeQuestions(t.questions)
       }));
       renderCustomTests();
-      renderProgressSummary();
+      renderProgressTab();
     } catch (err) {
       console.warn("Backup import failed:", err);
       window.alert(tr("Backup file could not be read. / बैकअप फ़ाइल पढ़ी नहीं जा सकी।", lang));
@@ -936,12 +1118,13 @@ async function initApp() {
     localStorage.removeItem("pariksha_mistakes_v1");
     localStorage.removeItem("pariksha_app_state_v1");
     customTests = [];
+    selectedAttemptId = null;
     storage.clearAll().then(syncCloudNow);
     pdfs = createInitialPdfState();
     renderPdfList();
     renderNotesSummary();
     renderCustomTests();
-    renderProgressSummary();
+    renderProgressTab();
   });
 
   document.getElementById("exitPlayerBtn")?.addEventListener("click", () => {
@@ -1011,7 +1194,7 @@ async function initApp() {
       if (Array.isArray(snap?.attempts)) localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
       if (Array.isArray(snap?.mistakes)) localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
       renderCustomTests();
-      renderProgressSummary();
+      renderProgressTab();
       authSheet?.classList.remove("open");
     } catch (err) {
       window.alert(tr(err.message || "Login failed", lang));
@@ -1042,7 +1225,7 @@ async function initApp() {
       if (Array.isArray(snap?.attempts)) localStorage.setItem("pariksha_attempts_v1", JSON.stringify(snap.attempts));
       if (Array.isArray(snap?.mistakes)) localStorage.setItem("pariksha_mistakes_v1", JSON.stringify(snap.mistakes));
       renderCustomTests();
-      renderProgressSummary();
+      renderProgressTab();
       authSheet?.classList.remove("open");
     } catch (err) {
       window.alert(tr(err.message || "Google login failed", lang));
@@ -1069,7 +1252,7 @@ async function initApp() {
         if (prefs?.exam) applyExam(prefs.exam);
         if (prefs?.examLang) examLang.value = prefs.examLang;
         renderCustomTests();
-        renderProgressSummary();
+        renderProgressTab();
         await syncCloudNow();
       } catch (err) {
         console.warn("Cloud pull failed:", err);
@@ -1087,7 +1270,7 @@ async function initApp() {
   renderPdfList();
   renderNotesSummary();
   renderCustomTests();
-  renderProgressSummary();
+  renderProgressTab();
   router.goTo(saved.activeTab || "home");
 }
 
