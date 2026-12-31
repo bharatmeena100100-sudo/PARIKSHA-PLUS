@@ -753,7 +753,7 @@ async function initApp() {
       <button class="pill-btn" id="addPdfBtn" style="width:100%;border-radius:12px" type="button" ${
         pdfs.length >= MAX_PDFS ? "disabled" : ""
       }>${pdfs.length >= MAX_PDFS ? "Limit Reached (3/3)" : escapeHtml(addLabel)}</button>
-      <input id="pdfFileInput" type="file" accept=".pdf,.txt,.md,.html,.htm,image/*,application/pdf" class="hidden" />
+      <input id="pdfFileInput" type="file" accept=".pdf,.txt,.md,.csv,.json,.log,application/pdf,text/plain" class="hidden" />
       <small id="pdfProgressText" class="mode-sub" style="display:block;margin-top:8px" aria-live="polite"></small>
     `;
 
@@ -791,7 +791,7 @@ async function initApp() {
           renderPdfList();
           renderNotesSummary();
         } else {
-          window.alert(res.reason === "limit" ? "अधिकतम 3 PDF जोड़ी जा सकती हैं।" : "PDF अपलोड नहीं हो सकी।");
+          window.alert(res.reason === "limit" ? "अधिकतम 3 PDF जोड़ी जा सकती हैं।" : res.reason === "unsupported" ? "यह फ़ाइल फ़ॉर्मेट समर्थित नहीं है। PDF या टेक्स्ट फ़ाइल अपलोड करें।" : "PDF अपलोड नहीं हो सकी।");
         }
       } catch (error) {
         window.alert("PDF पढ़ने में समस्या आई: " + String(error?.message || error));
