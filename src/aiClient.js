@@ -130,7 +130,6 @@ function buildPdfContext(pdfs) {
   const pages = (pdfs || []).slice(0, 3).flatMap((pdf) =>
     (pdf?.extractedPages || []).map((p) => ({ pdf, p }))
   );
-  // sample across the whole range instead of only the first pages
   const count = Math.min(10, pages.length);
   for (let i = 0; i < count; i++) {
     const { pdf, p } = pages[Math.floor((i * pages.length) / count)];
@@ -237,7 +236,8 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     "Some context may be Hindi in a legacy KrutiDev font. Decode it and write all output, including snippet, in Unicode Devanagari or English. Never romanise Hindi.",
     "Use one section and topic name consistently for related questions.",
     "In exam or PYQ mode, ask applied technical and specific factual questions at the real exam level, not what a chapter or outline includes.",
-    "Write Assertion (A) and Reason (R) on separate lines."
+    "Write Assertion (A) and Reason (R) on separate lines.",
+    "For match-the-following questions, use identical labels across Hindi, English, and options: List-I must use 1, 2, 3, 4 and List-II must use a, b, c, d (never mix अ/ब/स/द or क/ख/ग/घ with numbers/letters)."
   ].join("\n");
 
   const pass1Prompt = [
