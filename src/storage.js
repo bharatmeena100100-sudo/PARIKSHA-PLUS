@@ -59,7 +59,6 @@ export async function exportBackup() {
   return out;
 }
 
-// ---- app data: in-memory mirror, persisted through the stores above ----
 const STORAGE_KEYS = { attempts: "attempts", mistakes: "mistakes", tests: "tests" };
 const mem = { attempts: [], mistakes: [], tests: [] };
 const safeReadJson = (k, fallback) => mem[k] || fallback;
@@ -139,6 +138,7 @@ export function saveAttemptRecord(record) {
     title: record.title || "Mock Test",
     exam: record.exam || "RRB JE CBT-2",
     mode: record.mode || "exam",
+    submitReason: record.submitReason || "manual",
     score: Number(record.score ?? 0),
     accuracy: Number(record.accuracy ?? 0),
     correct: Number(record.correct ?? 0),
@@ -148,6 +148,7 @@ export function saveAttemptRecord(record) {
     slowFlagCount: Number(record.slowFlagCount ?? 0),
     weakestTopic: record.weakestTopic || "General",
     topicBreakdown: Array.isArray(record.topicBreakdown) ? record.topicBreakdown : [],
+    questionReview: Array.isArray(record.questionReview) ? record.questionReview : [],
     submittedAt: record.submittedAt || new Date().toISOString()
   };
 
@@ -161,17 +162,25 @@ export function getMistakeNotebook() {
   return Array.isArray(list) ? list : [];
 }
 
+export function resolveMistake(id) {
+  const next = getMistakeNotebook().filter((m) => m.id !== id);
+  safeWriteJson(STORAGE_KEYS.mistakes, next);
+  return next;
+}
+
 export function upsertMistakesFromSession(session, analytics, testMeta = {}) {
   const existing = getMistakeNotebook();
-  const byId = new Map(existing.map((item) => [item.id, item]));
+  const byIdMap = new Map(existing.map((item) => [item.id, item]));
   const mistakeSet = new Set(analytics?.mistakeIds || []);
   const flaggedMap = new Map(
     (analytics?.flaggedQuestions || []).map((f) => [f.id, f.timeSpentSec])
   );
+  const skipKey = session?.skipKey || null;
 
   for (const q of session?.questions || []) {
     if (!q || !q.id) continue;
-    const picked = session.answers?.[q.id] || null;
+    const rawPicked = session.answers?.[q.id] || null;
+    const picked = rawPicked === skipKey ? null : rawPicked;
     const isMarked = Boolean(session.markedForReview?.[q.id]);
     const isWrong = Boolean(picked && picked !== q.answer);
     const isSkipped = !picked;
@@ -184,8 +193,8 @@ export function upsertMistakesFromSession(session, analytics, testMeta = {}) {
     if (isMarked) reasons.push("marked");
     if (flaggedMap.has(q.id)) reasons.push("slow_90s");
 
-    const prev = byId.get(q.id);
-    byId.set(q.id, {
+    const prev = byIdMap.get(q.id);
+    byIdMap.set(q.id, {
       id: q.id,
       exam: session.exam || testMeta.exam || "RRB JE CBT-2",
       topic: q.topic || q.section || "General",
@@ -195,6 +204,8 @@ export function upsertMistakesFromSession(session, analytics, testMeta = {}) {
       answer: q.answer,
       picked,
       explanation: q.explanation || "",
+      sourcePage: q.sourcePage || "",
+      snippet: q.snippet || "",
       note_ref: q.note_ref || { page_no: q.sourcePage || "", snippet: q.snippet || "" },
       reasons,
       timeSpentSec: Number(flaggedMap.get(q.id) ?? session.questionTimes?.[q.id] ?? 0),
@@ -203,7 +214,7 @@ export function upsertMistakesFromSession(session, analytics, testMeta = {}) {
     });
   }
 
-  const next = Array.from(byId.values()).slice(0, 500);
+  const next = Array.from(byIdMap.values()).slice(0, 500);
   safeWriteJson(STORAGE_KEYS.mistakes, next);
   return next;
 }
