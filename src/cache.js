@@ -9,6 +9,21 @@ const STORAGE_KEYS = {
   byokKey: "pariksha_byok_key_v1"
 };
 
+const UID_KEY = "pariksha_v2_uid";
+
+function currentScope() {
+  try {
+    return localStorage.getItem(UID_KEY) || "guest";
+  } catch {
+    return "guest";
+  }
+}
+
+function scopedByokKey() {
+  const scope = currentScope();
+  return scope === "guest" ? STORAGE_KEYS.byokKey : `${STORAGE_KEYS.byokKey}__${scope}`;
+}
+
 function safeReadJson(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -110,20 +125,23 @@ export function setExam(exam) {
 }
 
 export function getByokKey() {
-  return safeReadString(STORAGE_KEYS.byokKey, "");
+  const scoped = safeReadString(scopedByokKey(), "");
+  if (scoped) return scoped;
+  return currentScope() === "guest" ? safeReadString(STORAGE_KEYS.byokKey, "") : "";
 }
 
 export function setByokKey(key) {
   const clean = String(key || "").trim();
+  const targetKey = scopedByokKey();
   if (!clean) {
     try {
-      localStorage.removeItem(STORAGE_KEYS.byokKey);
+      localStorage.removeItem(targetKey);
     } catch {
       // ignore
     }
     return "";
   }
-  safeWriteString(STORAGE_KEYS.byokKey, clean);
+  safeWriteString(targetKey, clean);
   return clean;
 }
 
@@ -152,5 +170,5 @@ export const cache = {
   getExam,
   setExam,
   getByokKey,
-  setByokKey,
+  setByokKey
 };
