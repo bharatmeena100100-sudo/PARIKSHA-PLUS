@@ -1,76 +1,101 @@
+function normalizeText(text) {
+  return String(text || "")
+    .replace(/\s+/g, " ")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .trim();
+}
+
+function fingerprintChunk(text) {
+  return normalizeText(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0900-\u097f\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+}
+
 export function mergeExtractedPages(pdfs = []) {
   const seen = new Set();
   const merged = [];
   let totalChunks = 0;
   let duplicatesRemoved = 0;
 
-  for (const pdf of pdfs) {
+  for (const pdf of Array.isArray(pdfs) ? pdfs : []) {
     const pages = Array.isArray(pdf?.extractedPages) ? pdf.extractedPages : [];
+    const sourceLabel = pdf?.sourceLabel || "PDF";
+    const fileName = pdf?.name || "document.pdf";
+
     for (const p of pages) {
-      totalChunks += 1;
-      const rawText = String(p?.text || "").replace(/\s+/g, " ").trim();
-      const norm = rawText.toLowerCase();
-      const key = norm.slice(0, 160);
-      if (!key || seen.has(key)) {
-        duplicatesRemoved += 1;
-        continue;
+      const rawText = normalizeText(p?.text || "");
+      if (!rawText) continue;
+
+      const pieces = rawText
+        .split(/(?<=[।.!?])\s+|\n+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 25);
+
+      const chunks = pieces.length ? pieces : [rawText];
+      for (const chunk of chunks) {
+        totalChunks += 1;
+        const fp = fingerprintChunk(chunk);
+        if (!fp || seen.has(fp)) {
+          duplicatesRemoved += 1;
+          continue;
+        }
+        seen.add(fp);
+        merged.push({
+          id: `${pdf?.id || "pdf"}_p${p?.page || 1}_${merged.length}`,
+          sourceLabel,
+          fileName,
+          page: p?.page || 1,
+          text: chunk
+        });
       }
-      seen.add(key);
-      merged.push({
-        sourceLabel: pdf.sourceLabel || "PDF",
-        fileName: pdf.name || "document.pdf",
-        page: p?.page || 1,
-        text: rawText
-      });
     }
   }
 
-  return {
-    merged,
-    totalChunks,
-    duplicatesRemoved,
-    dedupeRatio: totalChunks ? Math.round((duplicatesRemoved / totalChunks) * 100) : 0
-  };
+  const dedupeRatio = totalChunks ? Math.round((duplicatesRemoved / totalChunks) * 100) : 0;
+  return { merged, totalChunks, duplicatesRemoved, dedupeRatio };
 }
 
-export function detectConflicts(merged = []) {
+export function detectConflicts(mergedChunks = []) {
   const byTopic = new Map();
 
-  for (const item of merged) {
+  for (const item of Array.isArray(mergedChunks) ? mergedChunks : []) {
     const text = String(item?.text || "");
-    const matches = [...text.matchAll(/\b(\d+(?:\.\d+)?\s?(?:mm|cm|m|°c|%|kn|mpa|days?))\b/gi)];
-    if (!matches.length) continue;
+    const match = text.match(
+      /([A-Za-z\u0900-\u097f][A-Za-z0-9\u0900-\u097f\s-]{2,40}?)\s*(?:is|=|:|का मान|है)\s*([0-9]+(?:\.[0-9]+)?\s*(?:%|mm|cm|m|km|kg|s|sec|min|mpa|kn)?)/i
+    );
+    if (!match) continue;
 
-    const topicKey = text
-      .toLowerCase()
-      .replace(/\d+(?:\.\d+)?\s?(?:mm|cm|m|°c|%|kn|mpa|days?)/gi, "<val>")
-      .replace(/[^a-z\u0900-\u097f<> ]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 70);
+    const topic = match[1].trim().toLowerCase();
+    const value = match[2].trim();
+    const entry = {
+      value,
+      source: `${item.sourceLabel || "PDF"} p.${item.page || 1}`
+    };
 
-    if (!topicKey) continue;
-    const entry = byTopic.get(topicKey) || [];
-    for (const m of matches) {
-      entry.push({
-        value: m[1].replace(/\s+/g, " ").trim(),
-        source: `${item.sourceLabel} p.${item.page}`,
-        text
-      });
+    if (!byTopic.has(topic)) {
+      byTopic.set(topic, [entry]);
+    } else {
+      const list = byTopic.get(topic);
+      if (!list.some((x) => x.value === value && x.source === entry.source)) {
+        list.push(entry);
+      }
     }
-    byTopic.set(topicKey, entry);
   }
 
   const conflicts = [];
-  for (const [topic, entries] of byTopic.entries()) {
-    const uniqueVals = [...new Map(entries.map((e) => [e.value.toLowerCase(), e])).values()];
-    if (uniqueVals.length >= 2) {
+  for (const [topic, list] of byTopic.entries()) {
+    const distinctValues = [...new Set(list.map((x) => x.value))];
+    if (distinctValues.length >= 2) {
       conflicts.push({
         topic,
-        left: uniqueVals[0],
-        right: uniqueVals[1]
+        left: list[0],
+        right: list[1]
       });
     }
   }
-  return conflicts.slice(0, 5);
+  return conflicts.slice(0, 10);
 }
