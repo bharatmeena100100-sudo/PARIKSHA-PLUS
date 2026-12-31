@@ -156,7 +156,7 @@ function validateReviewedPayload(items, sourcePages, examName) {
   return result;
 }
 
-function getAllPages(pdfs, selectedChapterIds = []) {
+export function getAllPages(pdfs, selectedChapterIds = []) {
   const pages = [];
   for (const pdf of (pdfs || []).slice(0, 3)) {
     const pdfId = String(pdf.id || "pdf_a");
