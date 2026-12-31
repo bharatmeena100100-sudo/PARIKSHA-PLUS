@@ -138,8 +138,11 @@ function validateReviewedPayload(items, sourcePages, examName) {
 function getAllPages(pdfs, selectedChapterIds = []) {
   const pages = [];
   for (const pdf of (pdfs || []).slice(0, 3)) {
-    const selected = (pdf?.chapters || []).filter(ch => selectedChapterIds.includes(String(pdf.id || "pdf_a") + ":" + String(ch.id)));
-    const pageAllowed = (pageNo) => !selectedChapterIds.length || selected.some(ch => pageNo >= Number(ch.startPage || 1) && pageNo <= Number(ch.endPage || Number.MAX_SAFE_INTEGER));
+    const pdfId = String(pdf.id || "pdf_a");
+    const selectedForPdf = selectedChapterIds.filter(id => id.startsWith(pdfId + ":"));
+    const selected = (pdf?.chapters || []).filter(ch => selectedForPdf.includes(pdfId + ":" + String(ch.id)));
+    // Selecting chapters in one PDF must not silently exclude other uploaded PDFs.
+    const pageAllowed = (pageNo) => !selectedForPdf.length || selected.some(ch => pageNo >= Number(ch.startPage || 1) && pageNo <= Number(ch.endPage || Number.MAX_SAFE_INTEGER));
     for (const page of (pdf?.extractedPages || [])) {
       const pageNo = Number(page?.page) || 1;
       if (!pageAllowed(pageNo)) continue;
