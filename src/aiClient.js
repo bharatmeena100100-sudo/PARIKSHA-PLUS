@@ -33,7 +33,7 @@ function normalizeOptions(raw) {
   if (!options.every(x => x.text)) return null;
   // Repeated choices make a single-answer MCQ ambiguous even when its answer key is valid.
   const distinctTexts = new Set(options.map(option =>
-    option.text.normalize("NFC").toLocaleLowerCase().replace(/[\\s\\p{P}\\p{S}]+/gu, "")
+    option.text.normalize("NFC").toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "")
   ));
   return distinctTexts.size === options.length ? options : null;
 }
