@@ -50,16 +50,19 @@ export function parsePageRange(rangeStr, totalPages) {
     return { start: 1, end: total };
   }
 
-  const matches = value.match(/\d+/g);
+  // Accept both Arabic and Devanagari page numbers in user-entered ranges.
+  const normalizedValue = value.replace(/[०-९]/g, digit =>
+    String("०१२३४५६७८९".indexOf(digit))
+  );
+  const matches = normalizedValue.match(/\d+/g);
 
   if (!matches?.length) {
     return { start: 1, end: total };
   }
 
-  const start = Math.max(1, Math.min(total, Number(matches[0]) || 1));
-  const end = Math.max(start, Math.min(total, Number(matches[1] ?? matches[0]) || start));
-
-  return { start, end };
+  const first = Math.max(1, Math.min(total, Number(matches[0]) || 1));
+  const second = Math.max(1, Math.min(total, Number(matches[1] ?? matches[0]) || first));
+  return { start: Math.min(first, second), end: Math.max(first, second) };
 }
 
 const PHONE = /(\+91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/;
