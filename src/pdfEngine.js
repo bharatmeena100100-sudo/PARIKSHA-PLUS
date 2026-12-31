@@ -166,41 +166,29 @@ async function detectOutlineChapters(doc) {
     const outline = await doc.getOutline();
     if (!Array.isArray(outline) || !outline.length) return [];
 
+    // Only top-level bookmarks define chapters. Nested bookmarks are usually
+    // subtopics/sections and would otherwise fragment one chapter into many.
     const found = [];
+    for (const item of outline) {
+      if (!item?.title || !item.dest) continue;
+      try {
+        const destination =
+          typeof item.dest === "string"
+            ? await doc.getDestination(item.dest)
+            : item.dest;
 
-    async function walk(items) {
-      for (const item of items || []) {
-        if (item.title && item.dest) {
-          try {
-            const destination =
-              typeof item.dest === "string"
-                ? await doc.getDestination(item.dest)
-                : item.dest;
-
-            if (destination?.[0]) {
-              const pageIndex = await doc.getPageIndex(destination[0]);
-
-              found.push({
-                title: cleanHeading(item.title),
-                startPage: pageIndex + 1
-              });
-            }
-          } catch {
-            // Ignore invalid bookmark destinations.
-          }
+        if (!destination?.[0]) continue;
+        const pageIndex = await doc.getPageIndex(destination[0]);
+        const title = cleanHeading(item.title);
+        if (title && pageIndex >= 0 && pageIndex < doc.numPages) {
+          found.push({ title, startPage: pageIndex + 1 });
         }
-
-        if (item.items?.length) {
-          await walk(item.items);
-        }
+      } catch {
+        // Ignore invalid bookmark destinations.
       }
     }
 
-    await walk(outline);
-
-    return found
-      .filter((item) => item.startPage >= 1 && item.startPage <= doc.numPages)
-      .sort((a, b) => a.startPage - b.startPage);
+    return found.sort((a, b) => a.startPage - b.startPage);
   } catch {
     return [];
   }
