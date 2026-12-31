@@ -5,6 +5,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
   "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.worker.min.mjs";
 
 export const MAX_PDFS = 3;
+export const PDF_ENGINE_VERSION = "2.1.0";
+export const DEFAULT_PAGE_BATCH_SIZE = 12;
 
 export function createInitialPdfState() {
   return [];
@@ -384,7 +386,20 @@ export async function extractPdfPagesText(
       usablePages,
       failedPages,
       extractedRange: { start, end },
-      extractionMethod: "pdfjs-text"
+      extractionMethod: "pdfjs-text",
+      engineVersion: PDF_ENGINE_VERSION,
+      diagnostics: {
+        pagesProcessed: pageQuality.length,
+        pagesNeedingOcr: pageQuality.filter((page) => !page.usable).map((page) => page.page),
+        lowQualityPages: pageQuality.filter((page) => Number(page.score ?? 0) < 0.2).map((page) => page.page),
+        extractedCharacters: cleanedPages.reduce((sum, page) => sum + String(page.text || "").length, 0),
+        scannedOrImageHeavy: usablePages === 0 || failedPages.length > Math.max(1, pageQuality.length * 0.25)
+      },
+      structure: {
+        status: chapters.length >= 2 ? "detected" : chapters.length ? "review_required" : "not_detected",
+        chapters,
+        needsReview: chapters.length < 2
+      }
     };
   } finally {
     if (doc) {
