@@ -81,21 +81,21 @@ function validateBatchPayload(items, batch, examName) {
   const candidates = batch.pages.map(page => ({
     pdfId: page.pdfId,
     page: Number(page.page),
-    text: String(page.text || "").replace(/\\s+/g, " ").trim().toLowerCase()
+    text: String(page.text || "").replace(/\s+/g, " ").trim().toLowerCase()
   }));
   const result = [];
   const seen = new Set();
   for (const raw of items) {
     const question = normalizeQuestion(raw, { exam: examName });
     if (!question) continue;
-    const match = String(question.sourcePage || "").match(/\\d+/g);
+    const match = String(question.sourcePage || "").match(/\d+/g);
     if (!match?.length) continue;
     const pageNumber = Number(match[match.length - 1]);
-    const snippet = String(question.snippet || "").replace(/\\s+/g, " ").trim().toLowerCase();
+    const snippet = String(question.snippet || "").replace(/\s+/g, " ").trim().toLowerCase();
     if (snippet.length < 12) continue;
     const source = candidates.find(page => page.page === pageNumber && page.text.includes(snippet));
     if (!source) continue;
-    const key = question.question.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+    const key = question.question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     if (seen.has(key)) continue;
     seen.add(key);
     question.note_ref = { pdf_id: source.pdfId, page_no: question.sourcePage, snippet: question.snippet };
