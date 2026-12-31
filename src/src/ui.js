@@ -1,5 +1,14 @@
 import { I18N } from "./i18n.js";
 
+// Puts Assertion, Reason and the Hindi half on their own lines.
+export function formatQuestionText(text) {
+  return String(text || "")
+    .replace(/\s+\/\s+(?=[\u0900-\u097f])/g, "\n\n")
+    .replace(/\s*(?=(Assertion|अभिकथन|कथन)\s*\(A\))/g, "\n")
+    .replace(/\s*(?=(Reason|कारण)\s*\(R\))/g, "\n")
+    .trim();
+}
+
 export function applyTheme(theme = "light") {
   const mode = theme === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", mode);
@@ -108,4 +117,3 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 }
-
