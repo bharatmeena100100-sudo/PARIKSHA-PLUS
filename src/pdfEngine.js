@@ -637,7 +637,9 @@ export async function extractPdfPagesText(
         // Keep native PDF text; OCR failure is exposed in diagnostics below.
       }
     }
+    if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
     const outlineChapters = await detectOutlineChapters(doc);
+    if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
     const structurePages = [
       ...raw,
       ...ocrPages.map((page) => ({
@@ -665,6 +667,7 @@ export async function extractPdfPagesText(
       totalPages
     );
     const chapters = limitChaptersToRange(detectedChapters, start, end);
+    if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
 
     // A page is usable when native extraction succeeded or OCR recovered it.
     const failedPages = [...new Set(ocrFailedPages)].sort((a, b) => a - b);
