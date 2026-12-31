@@ -76,13 +76,17 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
   return result;
 }
 
-function getAllPages(pdfs) {
+function getAllPages(pdfs, selectedChapterIds = []) {
   const pages = [];
   for (const pdf of (pdfs || []).slice(0, 3)) {
+    const selected = (pdf?.chapters || []).filter(ch => selectedChapterIds.includes(String(pdf.id || "pdf_a") + ":" + String(ch.id)));
+    const pageAllowed = (pageNo) => !selectedChapterIds.length || !selected.length || selected.some(ch => pageNo >= Number(ch.startPage || 1) && pageNo <= Number(ch.endPage || Number.MAX_SAFE_INTEGER));
     for (const page of (pdf?.extractedPages || [])) {
+      const pageNo = Number(page?.page) || 1;
+      if (!pageAllowed(pageNo)) continue;
       const text = String(page?.text || page?.rawText || "").replace(/\s+/g, " ").trim();
       if (text.length < 60) continue;
-      pages.push({ pdfId: pdf.id || "pdf_a", label: pdf.sourceLabel || pdf.name || "PDF", page: Number(page.page) || 1, text });
+      pages.push({ pdfId: pdf.id || "pdf_a", label: pdf.sourceLabel || pdf.name || "PDF", page: pageNo, text });
     }
   }
   return pages.sort((a, b) => a.pdfId.localeCompare(b.pdfId) || a.page - b.page);
@@ -155,10 +159,10 @@ function questionPrompt({ examName, mode, examLang, count, context }) {
   ].join("\n\n");
 }
 
-export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, examLang = "en", enableQaPass = true }) {
+export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, examLang = "en", enableQaPass = true, selectedChapterIds = [] }) {
   const key = cleanKey(apiKey);
   if (!key || key.length < 15 || key.startsWith("http")) return { ok: false, reason: "no_key", message: "कृपया BYOK में सही Gemini API Key पेस्ट करके Save करें।" };
-  const pages = getAllPages(pdfs);
+  const pages = getAllPages(pdfs, selectedChapterIds);
   if (!pages.length) return { ok: false, reason: "no_pdf_text", message: "PDF से उपयोगी टेक्स्ट नहीं मिला। स्कैन की गई PDF के लिए OCR सपोर्ट अभी आवश्यक है।" };
 
   const examName = exam || "RRB JE CBT-2";
