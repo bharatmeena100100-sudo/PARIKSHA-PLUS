@@ -53,8 +53,9 @@ function normalizeAnswer(raw, options) {
   const value = String(raw ?? "").trim().toUpperCase();
   if (["A", "B", "C", "D", "E"].includes(value) && options.some(o => o.key === value)) return value;
   if (/^[0-4]$/.test(value)) {
-    const mapped = ["A", "B", "C", "D", "E"][Number(value)];
-    return options.some(option => option.key === mapped) ? mapped : "";
+    // Numeric answer_index refers to the option's array position, which may
+    // not be the same as its explicit letter key when choices are shuffled.
+    return options[Number(value)]?.key || "";
   }
   const found = options.find(o => o.text.toLowerCase() === String(raw ?? "").trim().toLowerCase());
   return found?.key || "";
