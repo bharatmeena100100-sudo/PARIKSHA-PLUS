@@ -134,8 +134,16 @@ export function getPaletteStatus(session, qId) {
 export function buildAttemptAnalytics(session) {
   const questions = Array.isArray(session?.questions) ? session.questions : [];
   const skipKey = session?.skipKey || null;
-  const marking = session?.marking || { correct: 1, wrong: -1 / 3, unattempted: 0, skipped: 0 };
-  const threshold = Number(session?.slowThresholdSec || 90);
+  const rawMarking = session?.marking || {};
+  const rawCorrect = finiteNumber(rawMarking.correct, 1);
+  const rawWrong = finiteNumber(rawMarking.wrong, -1 / 3);
+  const marking = {
+    correct: rawCorrect > 0 ? Math.min(100, rawCorrect) : 1,
+    wrong: rawWrong <= 0 ? Math.max(-100, rawWrong) : -1 / 3,
+    unattempted: Math.min(0, finiteNumber(rawMarking.unattempted, 0)),
+    skipped: Math.min(0, finiteNumber(rawMarking.skipped, 0))
+  };
+  const threshold = Math.max(30, Math.min(3600, finiteNumber(session?.slowThresholdSec, 90)));
 
   let correct = 0;
   let wrong = 0;
