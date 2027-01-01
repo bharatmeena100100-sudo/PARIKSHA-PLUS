@@ -17,8 +17,7 @@ test("source citation page parser accepts one physical page and rejects ambiguou
   assert.equal(parseSourcePageNumber("0"), null);
 });
 
-test("batch source validation rejects ambiguous page ranges instead of citing the last number", () => {
-  const { validateBatchPayloadForTest } = {};
+test("reviewed source validation rejects ambiguous page ranges instead of citing the last number", () => {
   const sourcePages = [
     { pdfId: "pdf_a", page: 12, text: "राजस्थान की राजधानी जयपुर है और यह अरावली क्षेत्र से संबंधित है।" },
     { pdfId: "pdf_a", page: 13, text: "राजस्थान की राजधानी जयपुर है और यह अरावली क्षेत्र से संबंधित है।" }
