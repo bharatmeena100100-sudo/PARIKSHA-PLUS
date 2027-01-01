@@ -572,6 +572,16 @@ test("OCR replacement updates page quality and chapter structure uses one page r
   assert.equal(calculatePageQuality(ocrPages[0].lines.join(" ")).usable, true);
 });
 
+test("legacy Hindi font metadata survives cleaned-text quality reconciliation", () => {
+  const raw = [{ page: 1, lines: ["काफी लंबा लेकिन गलत legacy font text"] }];
+  const cleaned = [{ page: 1, text: "यह साफ दिखने वाला टेक्स्ट पर्याप्त लंबा है और OCR से फिर पढ़ा जाना चाहिए ताकि सही हिंदी मिले।" }];
+  const quality = [{ page: 1, usable: false, legacyHindiFont: true, fontNames: ["Kruti Dev 010"] }];
+  const reconciled = reconcilePageQuality(raw, cleaned, quality);
+  assert.equal(reconciled[0].legacyHindiFont, true);
+  assert.equal(reconciled[0].usable, false);
+  assert.deepEqual(reconciled[0].fontNames, ["Kruti Dev 010"]);
+});
+
 test("legacy Hindi font metadata routes pages to OCR", () => {
   assert.equal(isLegacyHindiFont("Kruti Dev 010"), true);
   assert.equal(isLegacyHindiFont("DevLys 010"), true);
