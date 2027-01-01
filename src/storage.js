@@ -10,6 +10,8 @@ const SCHEMAS = {
 };
 export const isValid = (store, r) =>
   Boolean(SCHEMAS[store] && r && Object.entries(SCHEMAS[store]).every(([k, t]) => typeof r[k] === t));
+export const filterValidRecords = (store, records) =>
+  Array.isArray(records) ? records.filter((record) => isValid(store, record)) : [];
 
 const UID_KEY = "pariksha_v2_uid";
 let scope = "guest";
@@ -135,7 +137,9 @@ export function importBackup(data, { restore = false } = {}) {
     return r && !(dead.ids[r.id] && dead.ids[r.id] >= at) && !(dead.clearedAt && dead.clearedAt >= at);
   };
   for (const k of Object.keys(mem)) {
-    const list = Array.isArray(data?.[k]) ? byId(mem[k], incoming(k)) : mem[k];
+    const existing = filterValidRecords(k, mem[k]);
+    const restored = Array.isArray(data?.[k]) ? filterValidRecords(k, incoming(k)) : [];
+    const list = Array.isArray(data?.[k]) ? byId(existing, restored) : existing;
     safeWriteJson(k, list.filter(alive));
   }
   newestFirst(mem.attempts);
