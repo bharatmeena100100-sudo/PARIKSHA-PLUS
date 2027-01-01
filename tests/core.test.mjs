@@ -421,6 +421,21 @@ test("TOC parser accepts aligned space-separated page numbers", () => {
   assert.deepEqual(detectTocChapters(pages, 30).map(item => item.startPage), [3, 12, 24]);
 });
 
+test("TOC parser accepts reconstructed aligned-cell separators after whitespace collapse", () => {
+  const pages = [
+    { page: 1, lines: [
+      "विषय सूची",
+      "राजस्थान का परिचय | 1",
+      "राजस्थान की भौतिक संरचना | 12",
+      "राजस्थान की जलवायु | 24"
+    ] },
+    { page: 3, lines: ["राजस्थान का परिचय", "स्थिति और विस्तार"] },
+    { page: 12, lines: ["राजस्थान की भौतिक संरचना", "अरावली पर्वतमाला"] },
+    { page: 24, lines: ["राजस्थान की जलवायु", "वर्षा और तापमान"] }
+  ];
+  assert.deepEqual(detectTocChapters(pages, 30).map(item => item.startPage), [3, 12, 24]);
+});
+
 test("ordinary single-space sentence ending in a year is not a TOC entry", () => {
   const pages = [
     { page: 1, lines: [
