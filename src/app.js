@@ -801,6 +801,9 @@ async function initApp() {
       const file = e.target.files?.[0];
       if (!file || pdfOperationInProgress) return;
       pdfOperationInProgress = true;
+      // Re-render immediately so remove/range/chapter controls all reflect
+      // the same busy state while a new PDF is being extracted.
+      renderPdfList();
       const addButton = document.getElementById("addPdfBtn");
       const progressText = document.getElementById("pdfProgressText");
       if (addButton) addButton.disabled = true;
