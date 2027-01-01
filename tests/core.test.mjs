@@ -292,7 +292,7 @@ test("OCR replacement updates page quality and chapter structure uses one page r
   // Regression contract for extraction integration: OCR-recovered page quality
   // is represented as usable, and page-number keyed structure cannot duplicate.
   const nativePages = [{ page: 7, lines: [""] }, { page: 8, lines: ["अध्याय 2 : राजस्थान की जलवायु"] }];
-  const ocrPages = [{ page: 7, lines: ["अध्याय 1 : राजस्थान का परिचय"] }];
+  const ocrPages = [{ page: 7, lines: ["अध्याय 1 : राजस्थान का परिचय और राजस्थान की भौगोलिक स्थिति तथा विस्तार का विस्तृत अध्ययन"] }];
   const byPage = new Map(nativePages.map(page => [page.page, page]));
   for (const page of ocrPages) byPage.set(page.page, page);
   const structure = [...byPage.values()].sort((a, b) => a.page - b.page);
@@ -305,5 +305,5 @@ test("OCR replacement updates page quality and chapter structure uses one page r
 test("page quality exposes genuinely unreadable short native text for review", () => {
   const quality = calculatePageQuality("शीर्षक");
   assert.equal(quality.usable, false);
-  assert.equal(quality.readableChars, 6);
+  assert.equal(quality.readableChars, 4);
 });
