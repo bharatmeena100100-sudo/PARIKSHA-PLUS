@@ -4,7 +4,7 @@ import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHe
 import { validateMcqPayload, validateReviewedPayload, preservesAnswerMapping, retainOriginalReviewedQuestions, buildCoverageBatches, questionPrompt, questionReviewPrompt, normalizeExamLanguage, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion, formatSlowThreshold } from "../src/testEngine.js";
-import { normalizeAttemptRecord, isValid, filterValidRecords, importBackup, getAttemptsHistory } from "../src/storage.js";
+import { normalizeAttemptRecord, isValid, filterValidRecords, isRecordAlive, importBackup, getAttemptsHistory } from "../src/storage.js";
 import { mergeExtractedPages } from "../src/mergeEngine.js";
 
 
@@ -999,6 +999,22 @@ test("backup record filtering rejects malformed records before merging into memo
   assert.deepEqual(filterValidRecords("attempts", null), []);
   assert.equal(isValid("tests", { id: "test-1" }), true);
   assert.equal(isValid("mistakes", { id: "mistake-1", question: "Q" }), true);
+});
+
+test("backup tombstones prevent deleted blueprint records from being restored", () => {
+  const deletedAt = "2027-01-01T00:00:00.000Z";
+  assert.equal(isRecordAlive(
+    { id: "deleted-blueprint", durationSec: 3600, updatedAt: "2026-12-31T23:59:00.000Z" },
+    { ids: { "deleted-blueprint": deletedAt }, clearedAt: "" }
+  ), false);
+  assert.equal(isRecordAlive(
+    { id: "new-blueprint", durationSec: 3600, updatedAt: "2027-01-01T00:01:00.000Z" },
+    { ids: { "new-blueprint": deletedAt }, clearedAt: "" }
+  ), true);
+  assert.equal(isRecordAlive(
+    { id: "before-clear", durationSec: 3600, updatedAt: "2026-12-31T23:59:00.000Z" },
+    { ids: {}, clearedAt: deletedAt }
+  ), false);
 });
 
 test("backup import does not expose malformed attempt records in live history", () => {
