@@ -4,6 +4,7 @@ import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, l
 import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
+import { normalizeAttemptRecord } from "../src/storage.js";
 
 test("page ranges accept Hindi numerals", () => {
   assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12 });
@@ -403,6 +404,28 @@ test("attempt analytics revalidates tampered positive penalties", () => {
   });
   assert.equal(result.score, 0.67);
   assert.equal(result.penaltyApplied, 0.33);
+});
+
+test("saved attempt normalization retains max score and rejects non-finite analytics", () => {
+  const record = normalizeAttemptRecord({
+    totalQuestions: 3,
+    maxScore: 4,
+    score: 1.42,
+    accuracy: 66.7,
+    correct: 1,
+    wrong: 2,
+    unattempted: 0,
+    penaltyApplied: Infinity,
+    slowFlagCount: NaN
+  });
+  assert.equal(record.totalQuestions, 3);
+  assert.equal(record.maxScore, 4);
+  assert.equal(record.score, 1.42);
+  assert.equal(record.accuracy, 66.7);
+  assert.equal(record.penaltyApplied, 0);
+  assert.equal(record.slowFlagCount, 0);
+  const legacy = normalizeAttemptRecord({ totalQuestions: 15 });
+  assert.equal(legacy.maxScore, 15);
 });
 
 test("CBT timing ignores invalid or negative stored time values", () => {
