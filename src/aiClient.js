@@ -95,11 +95,22 @@ function normalizeQuestion(q, fallback = {}) {
   const rawSnippet = String(q.snippet || noteRef.snippet || "").trim().normalize("NFC");
   const snippet = isLegacyHindi(rawSnippet) ? "" : rawSnippet;
   const sourcePage = String(q.sourcePage || noteRef.page_no || fallback.defaultPage || "").trim();
+  const rawMarking = q.marking && typeof q.marking === "object" ? q.marking : null;
+  const correctMark = Number(rawMarking?.correct);
+  const wrongMark = Number(rawMarking?.wrong);
+  const questionMarking = rawMarking &&
+    rawMarking.correct != null && rawMarking.correct !== "" &&
+    rawMarking.wrong != null && rawMarking.wrong !== "" &&
+    Number.isFinite(correctMark) && correctMark > 0 && correctMark <= 100 &&
+    Number.isFinite(wrongMark) && wrongMark <= 0 && wrongMark >= -100
+    ? { correct: correctMark, wrong: wrongMark }
+    : null;
   return {
     question: q.question.trim(), section: String(q.section || "General").trim(),
     topic: String(q.topic || fallback.exam || "General").trim(),
     difficulty: ["easy", "moderate", "tricky"].includes(String(q.difficulty || "").toLowerCase()) ? String(q.difficulty).toLowerCase() : "moderate",
     options, answer, explanation: String(q.explanation || snippet || "Explanation based on the supplied study material.").trim(),
+    ...(questionMarking ? { marking: questionMarking } : {}),
     sourcePage, snippet, note_ref: { pdf_id: String(noteRef.pdf_id || fallback.pdfId || "pdf_a"), page_no: sourcePage, snippet }
   };
 }
