@@ -652,21 +652,32 @@ export function orderPdfTextItems(positionedItems, pageWidth) {
       }
       row.items.push(item);
     }
-    const pairs = rowGroups.map(row => row.items.sort((a, b) => a.x - b.x))
-      .filter(row => row.length === 2 &&
-        row[1].x - (row[0].x + Math.max(0, Number(row[0].width) || 0)) >= Math.max(18, pageWidth * 0.03));
-    const starts = pairs.map(row => row[1].x);
+    const rows = rowGroups.map(row => row.items.sort((a, b) => a.x - b.x));
     const tolerance = Math.max(10, pageWidth * 0.02);
+    const pairs = rows.filter(row => row.length === 2 &&
+      row[1].x - (row[0].x + Math.max(0, Number(row[0].width) || 0)) >= Math.max(18, pageWidth * 0.03));
+    const starts = pairs.map(row => row[1].x);
     const alignedSecondCell = starts.length
       ? starts.reduce((sum, x) => sum + x, 0) / starts.length
       : Infinity;
+    // Multi-column tables need row-major order too. Require at least three
+    // repeated rows with the same cell count and consistently aligned starts;
+    // this avoids mistaking ordinary two-column prose for a table.
+    const multiCellRows = rows.filter(row => row.length >= 3);
+    const multiCellTable = multiCellRows.length >= 3 &&
+      multiCellRows.every(row => row.length === multiCellRows[0].length) &&
+      multiCellRows[0].every((_, column) =>
+        multiCellRows.every(row => Math.abs(row[column].x - multiCellRows[0][column].x) <= tolerance)
+      );
     // A right-hand text column in a conventional two-column article is
     // commonly beyond the page midpoint. Do not suppress the page gutter
-    // there; this conservative table heuristic is limited to inner-page
-    // column starts.
-    repeatedTableRows = pairs.length >= 3 &&
+    // there; this conservative two-cell table heuristic is limited to
+    // inner-page second-cell starts.
+    repeatedTableRows = multiCellTable || (
+      pairs.length >= 3 &&
       alignedSecondCell < pageWidth * 0.5 &&
-      starts.every(x => starts.filter(other => Math.abs(other - x) <= tolerance).length >= 3);
+      starts.every(x => starts.filter(other => Math.abs(other - x) <= tolerance).length >= 3)
+    );
   }
   if (!repeatedTableRows && pageWidth > 0 && positionedItems.length >= 12) {
     const xPositions = positionedItems.map(item => item.x).sort((a, b) => a - b);
