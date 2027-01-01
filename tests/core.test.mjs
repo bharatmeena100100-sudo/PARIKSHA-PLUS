@@ -111,6 +111,39 @@ test("reviewed source validation rejects ambiguous page ranges instead of citing
   assert.equal(reviewed.length, 0);
 });
 
+test("reviewed source matching normalizes Unicode composition in Hindi evidence", () => {
+  const decomposed = "क\u093fसी";
+  const composed = "किसी";
+  const reviewed = [{
+    question: "राजस्थान का प्रश्न क्या है?",
+    options: ["पहला", "दूसरा", "तीसरा", "चौथा"],
+    answer: "A",
+    sourcePage: "पृष्ठ 7",
+    snippet: "राजस्थान की " + decomposed + " नदी का उद्गम यहाँ बताया गया है।"
+  }];
+  const sources = [{
+    pdfId: "pdf_unicode",
+    page: 7,
+    text: "राजस्थान की " + composed + " नदी का उद्गम यहाँ बताया गया है।"
+  }];
+  const result = validateReviewedPayload(reviewed, sources, "RAS");
+  assert.equal(result.length, 1);
+  assert.equal(result[0].note_ref.pdf_id, "pdf_unicode");
+});
+
+test("reviewed source matching rejects duplicate records even with the same PDF ID", () => {
+  const evidence = "राजस्थान की प्रमुख नदी चंबल है और इसका प्रवाह दक्षिण-पूर्व दिशा में है।";
+  const reviewed = [{
+    question: "राजस्थान की प्रमुख नदी कौन-सी है?",
+    options: ["चंबल", "बनास", "लूणी", "माही"],
+    answer: "A",
+    sourcePage: "7",
+    snippet: evidence
+  }];
+  const sources = [1, 2].map(() => ({ pdfId: "pdf_a", page: 7, text: evidence }));
+  assert.equal(validateReviewedPayload(reviewed, sources, "RAS").length, 0);
+});
+
 test("page ranges accept Hindi numerals", () => {
   assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12 });
 });
