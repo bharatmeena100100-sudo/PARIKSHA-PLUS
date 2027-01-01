@@ -36,28 +36,37 @@ export function detectFileKind(file) {
   };
 }
 
-// Supports "All pages", "Pages 1-20", "1-20" and single-page ranges.
+// Supports "All pages", "Pages 1-20", "1-20", Hindi labels,
+// Devanagari numerals, and single-page ranges. Invalid input is never
+// silently interpreted as "all pages".
 export function parsePageRange(rangeStr, totalPages) {
   const total = Math.max(1, Number(totalPages) || 1);
   const value = String(rangeStr || "").trim().toLowerCase();
 
-  if (!value || value === "all" || value.includes("all pages") || value.includes("सभी")) {
-    return { start: 1, end: total };
+  if (!value || /^(?:all|all\s+pages?|सभी(?:\s+पेज)?)$/.test(value)) {
+    return { start: 1, end: total, valid: true };
   }
 
-  // Accept both Arabic and Devanagari page numbers in user-entered ranges.
-  const normalizedValue = value.replace(/[०-९]/g, digit =>
-    String("०१२३४५६७८९".indexOf(digit))
-  );
-  const matches = normalizedValue.match(/\d+/g);
+  const normalizedValue = value
+    .replace(/[०-९]/g, digit => String("०१२३४५६७८९".indexOf(digit)))
+    .replace(/[‐‑‒–—]/g, "-")
+    .trim();
+  const match = normalizedValue.match(/^(?:(?:pages?|पेज)\s*)?(\d+)(?:\s*-\s*(\d+))?$/u);
 
-  if (!matches?.length) {
-    return { start: 1, end: total };
+  if (!match) {
+    return { start: 1, end: total, valid: false };
   }
 
-  const first = Math.max(1, Math.min(total, Number(matches[0]) || 1));
-  const second = Math.max(1, Math.min(total, Number(matches[1] ?? matches[0]) || first));
-  return { start: Math.min(first, second), end: Math.max(first, second) };
+  const firstValue = Number(match[1]);
+  const secondValue = Number(match[2] ?? match[1]);
+  if (!Number.isSafeInteger(firstValue) || !Number.isSafeInteger(secondValue) ||
+      firstValue < 1 || secondValue < 1) {
+    return { start: 1, end: total, valid: false };
+  }
+
+  const first = Math.max(1, Math.min(total, firstValue));
+  const second = Math.max(1, Math.min(total, secondValue));
+  return { start: Math.min(first, second), end: Math.max(first, second), valid: true };
 }
 
 const PHONE = /(\+91[\s-]?)?\b[6-9]\d{4}[\s-]?\d{5}\b/;
@@ -798,7 +807,11 @@ export async function extractPdfPagesText(
     if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
 
     const totalPages = doc.numPages || 1;
-    const { start, end } = parsePageRange(rangeText, totalPages);
+    const parsedRange = parsePageRange(rangeText, totalPages);
+    if (!parsedRange.valid) {
+      throw new Error("Invalid page range. Enter All pages, a page number, or a range such as 1-20 / १-२०.");
+    }
+    const { start, end } = parsedRange;
 
     const raw = [];
     const pageQuality = [];
@@ -1129,6 +1142,11 @@ export async function updatePdfRange(pdfs, id, rangeText, options = {}) {
     if (item.kind !== "pdf" || !item.file) {
       out.push({ ...item, range: trimmed });
       continue;
+    }
+
+    const rangeValidation = parsePageRange(trimmed, item.pages);
+    if (!rangeValidation.valid) {
+      throw new Error("Invalid page range. Enter All pages, a page number, or a range such as 1-20 / १-२०.");
     }
 
     try {
