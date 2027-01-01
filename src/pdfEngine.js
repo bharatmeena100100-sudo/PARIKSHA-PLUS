@@ -518,7 +518,9 @@ export function orderPdfTextItems(positionedItems, pageWidth) {
   const lineBuckets = [];
   for (const item of positionedItems) {
     const tolerance = Math.max(2.5, Math.min(6, item.height * 0.45));
-    const column = columnSplit !== null && item.x >= columnSplit ? 1 : 0;
+    const spansColumns = columnSplit !== null &&
+      (item.x < columnSplit && item.x + Math.max(0, Number(item.width) || 0) > columnSplit);
+    const column = columnSplit === null ? 0 : spansColumns ? -1 : item.x >= columnSplit ? 1 : 0;
     let line = lineBuckets.find(candidate =>
       candidate.column === column && Math.abs(candidate.y - item.y) <= tolerance
     );
@@ -529,21 +531,42 @@ export function orderPdfTextItems(positionedItems, pageWidth) {
     line.items.push(item);
   }
 
-  const orderedLines = lineBuckets.sort((a, b) => {
-    if (columnSplit !== null && a.column !== b.column) return a.column - b.column;
-    return b.y - a.y;
-  });
-
-  const lines = orderedLines
-    .map(line => line.items
+  const normalizeLine = line => ({
+    ...line,
+    text: line.items
       .sort((a, b) => a.x - b.x || a.streamOrder - b.streamOrder)
       .map(item => item.text)
       .join(" ")
-      .replace(/\s+/g, " ")
-      .trim())
-    .filter(Boolean);
+      .replace(/\\s+/g, " ")
+      .trim()
+  });
+  const lines = lineBuckets.map(normalizeLine).filter(line => line.text);
+  let orderedLines;
 
-  return { lines, columnSplit };
+  if (columnSplit === null) {
+    orderedLines = lines.sort((a, b) => b.y - a.y);
+  } else {
+    const spanning = lines.filter(line => line.column === -1).sort((a, b) => b.y - a.y);
+    const columns = lines.filter(line => line.column !== -1);
+    if (!spanning.length) {
+      orderedLines = columns.sort((a, b) => a.column - b.column || b.y - a.y);
+    } else {
+      orderedLines = [];
+      let upperBoundary = Infinity;
+      for (const divider of spanning) {
+        const segment = columns.filter(line => line.y < upperBoundary && line.y > divider.y);
+        orderedLines.push(...segment.filter(line => line.column === 0).sort((a, b) => b.y - a.y));
+        orderedLines.push(...segment.filter(line => line.column === 1).sort((a, b) => b.y - a.y));
+        orderedLines.push(divider);
+        upperBoundary = divider.y;
+      }
+      const tail = columns.filter(line => line.y < upperBoundary);
+      orderedLines.push(...tail.filter(line => line.column === 0).sort((a, b) => b.y - a.y));
+      orderedLines.push(...tail.filter(line => line.column === 1).sort((a, b) => b.y - a.y));
+    }
+  }
+
+  return { lines: orderedLines.map(line => line.text), columnSplit };
 }
 
 export async function extractPdfPagesText(
@@ -605,6 +628,7 @@ export async function extractPdfPagesText(
             text,
             x: Number(transform[4] ?? 0),
             y: Number(transform[5] ?? 0),
+            width: Math.abs(Number(item.width || 0)),
             height: Math.abs(Number(item.height || transform[3] || 0)),
             streamOrder: streamOrder++
           });
