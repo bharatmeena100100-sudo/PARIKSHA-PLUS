@@ -559,15 +559,28 @@ export function orderPdfTextItems(positionedItems, pageWidth) {
     line.items.push(item);
   }
 
-  const normalizeLine = line => ({
-    ...line,
-    text: line.items
-      .sort((a, b) => a.x - b.x || a.streamOrder - b.streamOrder)
-      .map(item => item.text)
-      .join(" ")
-      .replace(/\s+/g, " ")
-      .trim()
-  });
+  const normalizeLine = line => {
+    const items = line.items.sort((a, b) => a.x - b.x || a.streamOrder - b.streamOrder);
+    // Preserve obvious multi-cell rows as delimited text. A separator is only
+    // inserted when a line has at least three positioned cells and a visibly
+    // wide horizontal gap; ordinary sentence fragments remain space-joined.
+    const cellGap = Math.max(18, pageWidth * 0.03);
+    const gaps = items.slice(1).map((item, index) => item.x - (
+      items[index].x + Math.max(0, Number(items[index].width) || 0)
+    ));
+    const tableLike = pageWidth > 0 && items.length >= 3 &&
+      gaps.some(gap => gap >= cellGap);
+    let text = "";
+    items.forEach((item, index) => {
+      if (index) text += tableLike && gaps[index - 1] >= cellGap ? " | " : " ";
+      text += item.text;
+    });
+    return {
+      ...line,
+      text: text.replace(/\s+/g, " ").trim(),
+      tableLike
+    };
+  };
   const lines = lineBuckets.map(normalizeLine).filter(line => line.text);
   let orderedLines;
 
