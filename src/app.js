@@ -529,7 +529,7 @@ async function initApp() {
                   <span class="badge-warn">${escapeHtml((r.reasons || [r.status]).join(", "))} • ${escapeHtml(r.timeSpentSec)}s</span>
                 </div>
                 <p class="mode-title" style="font-size:15px;margin-top:8px">${formatMultilineHtml(formatQuestionText(r.question))}</p>
-                <p class="mode-sub" style="margin-top:6px">Your Answer: <strong>${escapeHtml(r.picked || "Not Attempted")}</strong> • Correct: <strong>${escapeHtml(r.answer)}</strong></p>
+                <p class="mode-sub" style="margin-top:6px">Your Answer: <strong>${escapeHtml(r.picked || "Not Attempted")}</strong> • Correct: <strong>${escapeHtml(r.answer)}</strong> • Marks: <strong>${escapeHtml(formatMark(r.marks?.correct ?? 1))} / ${escapeHtml(formatMark(r.marks?.wrong ?? -0.33))}</strong></p>
                 ${r.explanation ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${formatMultilineHtml(r.explanation)}</p>` : ""}
                 <button type="button" class="pill-btn toggle-snippet-btn" style="margin-top:8px">Source Snippet</button>
                 <div class="mode-card hidden analysis-snippet" style="margin-top:8px;cursor:default">
