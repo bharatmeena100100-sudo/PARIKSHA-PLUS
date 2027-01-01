@@ -8,11 +8,11 @@ function normalizeText(text) {
 
 function fingerprintChunk(text) {
   return normalizeText(text)
-    .toLowerCase()
-    .replace(/[^a-z0-9\u0900-\u097f\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 160);
+    .normalize("NFC")
+    .toLocaleLowerCase()
+    .replace(/[^\\p{L}\\p{N}\\s]/gu, " ")
+    .replace(/\\s+/g, " ")
+    .trim();
 }
 
 export function mergeExtractedPages(pdfs = []) {
