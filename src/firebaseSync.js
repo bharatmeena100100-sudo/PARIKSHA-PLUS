@@ -31,14 +31,16 @@ export async function logoutUser() {
 }
 
 export async function saveUserAttempt(uid, attemptId, data) {
-  if (!uid || !attemptId) return;
-  const ref = doc(db, "users", String(uid), "attempts", String(attemptId));
+  if (typeof uid !== "string" || !uid.trim()) return;
+  if (typeof attemptId !== "string" || !attemptId.trim()) return;
+  const ref = doc(db, "users", uid.trim(), "attempts", attemptId.trim());
   await setDoc(ref, { ...data, updatedAt: serverTimestamp() }, { merge: true });
 }
 
 export async function loadUserAttempt(uid, attemptId = "snapshot") {
-  if (!uid || !attemptId) return null;
-  const ref = doc(db, "users", String(uid), "attempts", String(attemptId));
+  if (typeof uid !== "string" || !uid.trim()) return null;
+  if (typeof attemptId !== "string" || !attemptId.trim()) return null;
+  const ref = doc(db, "users", uid.trim(), "attempts", attemptId.trim());
   const snap = await getDoc(ref);
   return snap.exists() ? snap.data() : null;
 }
