@@ -295,7 +295,12 @@ export function detectTocChapters(rawPages, totalPages) {
     .filter(page => page.page > lastTocPage)
     .map(page => ({
       page: page.page,
-      text: normalizeChapterMatch(page.lines.slice(0, 20).join(" "))
+      // Match against short heading-like lines, not the whole page text.
+      // A chapter title mentioned in an introductory paragraph is not a
+      // reliable chapter boundary.
+      headings: page.lines.slice(0, 20)
+        .map(line => normalizeChapterMatch(line))
+        .filter(line => line && line.length <= 120)
     }));
   const matched = [];
 
@@ -311,10 +316,16 @@ export function detectTocChapters(rawPages, totalPages) {
     // chapter title, it must not win and then cause that chapter to be lost.
     for (const page of searchablePages) {
       if (page.page <= previousStart) continue;
-      const pageTokens = new Set(page.text.split(" "));
-      const overlap = tokens.filter(token => pageTokens.has(token)).length / tokens.length;
-      const exact = page.text.includes(entry.key);
-      const score = exact ? 1 : overlap;
+      const scores = page.headings.map(heading => {
+        const pageTokens = new Set(heading.split(" "));
+        const overlap = tokens.filter(token => pageTokens.has(token)).length / tokens.length;
+        // Chapter titles should lead a heading line. Do not accept a title
+        // that appears only later inside an explanatory sentence.
+        const startsWithTitle = heading === entry.key || heading.startsWith(entry.key + " ");
+        const score = startsWithTitle ? 1 : overlap;
+        return startsWithTitle ? score : 0;
+      });
+      const score = Math.max(0, ...scores);
       if (score >= 0.6 && (!best || score > best.score)) {
         best = { page: page.page, score };
       }
