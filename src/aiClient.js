@@ -29,8 +29,19 @@ function extractJsonArray(raw) {
 function normalizeOptions(raw) {
   const keys = ["A", "B", "C", "D", "E"];
   if (!Array.isArray(raw) || (raw.length !== 4 && raw.length !== 5)) return null;
-  const options = raw.map((item, i) => ({ key: keys[i], text: String(typeof item === "string" ? item : item?.text ?? item?.label ?? "").trim() }));
+  const hasExplicitKeys = raw.every(item => item && typeof item === "object" && !Array.isArray(item) && item.key != null);
+  // If the model supplies keys, preserve them: remapping shuffled keyed choices
+  // by array position can silently mark the wrong answer as correct.
+  if (!hasExplicitKeys && raw.some(item => item && typeof item === "object" && item.key != null)) return null;
+  const options = raw.map((item, i) => ({
+    key: hasExplicitKeys ? String(item.key).trim().toUpperCase() : keys[i],
+    text: String(typeof item === "string" ? item : item?.text ?? item?.label ?? "").trim()
+  }));
   if (!options.every(x => x.text)) return null;
+  const expectedKeys = keys.slice(0, options.length);
+  if (options.some(option => !expectedKeys.includes(option.key)) ||
+      new Set(options.map(option => option.key)).size !== options.length ||
+      expectedKeys.some(key => !options.some(option => option.key === key))) return null;
   // Repeated choices make a single-answer MCQ ambiguous even when its answer key is valid.
   const distinctTexts = new Set(options.map(option =>
     option.text.normalize("NFC").toLocaleLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "")
