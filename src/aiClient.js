@@ -53,6 +53,7 @@ function normalizeAnswer(raw, options, isIndex = false) {
   if (isIndex) {
     // answer_index is explicitly zero-based and follows the supplied option
     // array, including when its visible letter keys are shuffled.
+    if (raw == null || (typeof raw === "string" && !raw.trim())) return "";
     const index = Number(raw);
     if (!Number.isInteger(index) || index < 0 || index >= options.length) return "";
     return options[index]?.key || "";
