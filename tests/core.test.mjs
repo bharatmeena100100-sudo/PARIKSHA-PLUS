@@ -1,10 +1,37 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
-import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
+import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
 import { normalizeAttemptRecord } from "../src/storage.js";
+
+
+test("source citation page parser accepts one physical page and rejects ambiguous ranges", () => {
+  assert.equal(parseSourcePageNumber("12"), 12);
+  assert.equal(parseSourcePageNumber("PDF page 12"), 12);
+  assert.equal(parseSourcePageNumber("पृष्ठ १२"), 12);
+  assert.equal(parseSourcePageNumber("pages 12-13"), null);
+  assert.equal(parseSourcePageNumber("12, 13"), null);
+  assert.equal(parseSourcePageNumber("page zero"), null);
+  assert.equal(parseSourcePageNumber("0"), null);
+});
+
+test("batch source validation rejects ambiguous page ranges instead of citing the last number", () => {
+  const { validateBatchPayloadForTest } = {};
+  const sourcePages = [
+    { pdfId: "pdf_a", page: 12, text: "राजस्थान की राजधानी जयपुर है और यह अरावली क्षेत्र से संबंधित है।" },
+    { pdfId: "pdf_a", page: 13, text: "राजस्थान की राजधानी जयपुर है और यह अरावली क्षेत्र से संबंधित है।" }
+  ];
+  const reviewed = validateReviewedPayload([{
+    question: "राजस्थान की राजधानी कौन सी है?",
+    options: ["जयपुर", "जोधपुर", "उदयपुर", "कोटा"],
+    answer: "A",
+    sourcePage: "pages 12-13",
+    snippet: "राजस्थान की राजधानी जयपुर है और यह अरावली क्षेत्र से संबंधित है।"
+  }], sourcePages, "RAS");
+  assert.equal(reviewed.length, 0);
+});
 
 test("page ranges accept Hindi numerals", () => {
   assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12 });
