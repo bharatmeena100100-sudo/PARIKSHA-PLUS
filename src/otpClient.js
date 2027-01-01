@@ -57,6 +57,10 @@ export async function sendOtp(email) {
   });
 }
 
+export async function requestEmailOtp(email) {
+  return sendOtp(email);
+}
+
 export async function verifyOtp(email, code) {
   return postOtp({
     action: "verify_otp",
@@ -65,11 +69,17 @@ export async function verifyOtp(email, code) {
   });
 }
 
+export async function verifyEmailOtp(email, code) {
+  return verifyOtp(email, code);
+}
+
 if (typeof window !== "undefined") {
   window.ParikshaOtpClient = {
     getOtpEndpoint,
     setOtpEndpoint,
     sendOtp,
-    verifyOtp
+    requestEmailOtp,
+    verifyOtp,
+    verifyEmailOtp
   };
 }
