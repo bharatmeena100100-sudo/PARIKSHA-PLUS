@@ -667,3 +667,14 @@ test("validated question-level marking is preserved for the CBT player", () => {
   }]);
   assert.deepEqual(question.marking, { correct: 2, wrong: -0.5 });
 });
+
+
+test("saved attempt normalization drops malformed analytics array entries", () => {
+  const record = normalizeAttemptRecord({
+    totalQuestions: 2,
+    topicBreakdown: [null, "bad", { topic: "Geography", accuracy: 50 }],
+    questionReview: [null, false, { qNo: 1, status: "wrong" }]
+  });
+  assert.deepEqual(record.topicBreakdown, [{ topic: "Geography", accuracy: 50 }]);
+  assert.deepEqual(record.questionReview, [{ qNo: 1, status: "wrong" }]);
+});
