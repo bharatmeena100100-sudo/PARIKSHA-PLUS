@@ -551,7 +551,7 @@ export function orderPdfTextItems(positionedItems, pageWidth) {
       .sort((a, b) => a.x - b.x || a.streamOrder - b.streamOrder)
       .map(item => item.text)
       .join(" ")
-      .replace(/\\s+/g, " ")
+      .replace(/\s+/g, " ")
       .trim()
   });
   const lines = lineBuckets.map(normalizeLine).filter(line => line.text);
@@ -704,7 +704,16 @@ export async function extractPdfPagesText(
           if (!native || !nativeQuality?.usable || String(native.text || "").length < 60) {
             nativeByPage.set(ocrPage.page, ocrPage);
           }
+          // Keep quality diagnostics in sync with the text that is actually
+          // returned to the question generator, not the failed native layer.
+          qualityByPage.set(ocrPage.page, {
+            page: ocrPage.page,
+            ...calculatePageQuality(ocrPage.text),
+            ocr: true,
+            ocrScale: ocrPage.ocrScale
+          });
         }
+        pageQuality.splice(0, pageQuality.length, ...[...qualityByPage.values()].sort((a, b) => a.page - b.page));
         cleanedPages = [...nativeByPage.values()].sort((a, b) => a.page - b.page);
       } catch (error) {
         if (options.signal?.aborted) {
@@ -716,13 +725,17 @@ export async function extractPdfPagesText(
     if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
     const outlineChapters = await detectOutlineChapters(doc);
     if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
-    const structurePages = [
-      ...raw,
-      ...ocrPages.map((page) => ({
+    // One canonical text representation per physical page. OCR replaces
+    // weak native text instead of creating duplicate page records that can
+    // distort TOC and heading detection.
+    const structureByPage = new Map(raw.map(page => [page.page, page]));
+    for (const page of ocrPages) {
+      structureByPage.set(page.page, {
         page: page.page,
         lines: Array.isArray(page.lines) ? page.lines : [page.text]
-      }))
-    ].sort((a, b) => a.page - b.page);
+      });
+    }
+    const structurePages = [...structureByPage.values()].sort((a, b) => a.page - b.page);
     // A single top-level bookmark is often just a document/root label,
     // not a useful chapter map. Prefer matched TOC/headings in that case.
     const distinctOutlineStarts = new Set(outlineChapters.map(item => item.startPage));
@@ -747,7 +760,8 @@ export async function extractPdfPagesText(
 
     // A page is usable when native extraction succeeded or OCR recovered it.
     const failedPages = [...new Set(ocrFailedPages)].sort((a, b) => a - b);
-    const usablePages = Math.max(0, pageQuality.length - failedPages.length);
+    const usablePages = pageQuality.filter(page => page.usable).length;
+    const lowQualityPages = pageQuality.filter(page => !page.usable).map(page => page.page);
 
     return {
       totalPages,
@@ -764,7 +778,7 @@ export async function extractPdfPagesText(
         pagesNeedingOcr: ocrTargets,
         ocrFailedPages: failedPages,
         ocrPagesProcessed: ocrPages.length,
-        lowQualityPages: failedPages,
+        lowQualityPages,
         extractedCharacters: cleanedPages.reduce((sum, page) => sum + String(page.text || "").length, 0),
         scannedOrImageHeavy: usablePages === 0 || failedPages.length > Math.max(1, pageQuality.length * 0.25)
       },
