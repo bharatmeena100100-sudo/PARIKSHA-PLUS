@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHeadingChapters, detectTocChapters, detectOutlineChapters, finalizeChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
-import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, questionReviewPrompt, normalizeExamLanguage, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
+import { validateMcqPayload, validateReviewedPayload, preservesAnswerMapping, buildCoverageBatches, questionPrompt, questionReviewPrompt, normalizeExamLanguage, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion, formatSlowThreshold } from "../src/testEngine.js";
 import { normalizeAttemptRecord } from "../src/storage.js";
@@ -498,6 +498,26 @@ test("MCQ validation enforces the selected language in every question option and
   assert.equal(validateMcqPayload([numericOptions], { examLang: "bi" }).length, 1);
   const formulaOptions = { ...bilingual, options: ["A²", "B²", "C²", "D²"], answer: "A" };
   assert.equal(validateMcqPayload([formulaOptions], { examLang: "bi" }).length, 1);
+});
+
+test("QA review cannot change option-to-answer mapping", () => {
+  const original = {
+    question: "भारत की राजधानी क्या है? What is the capital of India?",
+    options: [
+      { key: "A", text: "जयपुर Jaipur" },
+      { key: "B", text: "नई दिल्ली New Delhi" },
+      { key: "C", text: "भोपाल Bhopal" },
+      { key: "D", text: "लखनऊ Lucknow" }
+    ],
+    answer: "B"
+  };
+  assert.equal(preservesAnswerMapping(original, { ...original, explanation: "Revised explanation" }), true);
+  assert.equal(preservesAnswerMapping(original, { ...original, answer: "A" }), false);
+  assert.equal(preservesAnswerMapping(original, {
+    ...original,
+    options: original.options.map((option, index) => index === 0 ? { ...option, text: "नई दिल्ली New Delhi" } : index === 1 ? { ...option, text: "जयपुर Jaipur" } : option)
+  }), false);
+  assert.equal(preservesAnswerMapping(original, { ...original, question: "राजधानी कौन सी है? Which city is the capital?" }), false);
 });
 
 test("question prompts enforce English Hindi and bilingual output modes", () => {
