@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, orderPdfTextItems } from "../src/pdfEngine.js";
+import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
 import { validateMcqPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
 
 test("page ranges accept Hindi numerals", () => {
@@ -306,4 +306,38 @@ test("page quality exposes genuinely unreadable short native text for review", (
   const quality = calculatePageQuality("शीर्षक");
   assert.equal(quality.usable, false);
   assert.equal(quality.readableChars, 4);
+});
+
+test("OCR routing quality is based on cleaned text, not removed repeated headers", () => {
+  const raw = Array.from({ length: 4 }, (_, index) => ({
+    page: index + 1,
+    lines: [
+      "Springboard Academy Rajasthan Geography",
+      "राजस्थान की भौतिक संरचना और जलवायु का विस्तृत अध्ययन तथा महत्वपूर्ण तथ्य"
+    ]
+  }));
+  const cleaned = cleanPages(raw);
+  const rawQuality = raw.map(page => ({
+    page: page.page,
+    ...calculatePageQuality(page.lines.join(" "))
+  }));
+  const reconciled = reconcilePageQuality(raw, cleaned, rawQuality);
+  assert.equal(reconciled.length, 4);
+  assert.ok(reconciled.every(page => page.usable));
+  assert.ok(reconciled.every(page => page.rawUsable));
+});
+
+test("a page emptied by repeated-header cleanup is routed for OCR", () => {
+  const raw = Array.from({ length: 4 }, (_, index) => ({
+    page: index + 1,
+    lines: ["Springboard Academy Rajasthan Geography"]
+  }));
+  const cleaned = cleanPages(raw);
+  const rawQuality = raw.map(page => ({
+    page: page.page,
+    ...calculatePageQuality(page.lines.join(" "))
+  }));
+  const reconciled = reconcilePageQuality(raw, cleaned, rawQuality);
+  assert.ok(reconciled.every(page => !page.usable));
+  assert.deepEqual(reconciled.map(page => page.page), [1, 2, 3, 4]);
 });
