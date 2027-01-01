@@ -436,6 +436,21 @@ test("TOC parser accepts reconstructed aligned-cell separators after whitespace 
   assert.deepEqual(detectTocChapters(pages, 30).map(item => item.startPage), [3, 12, 24]);
 });
 
+test("pipe-aligned contents pages are excluded from cleaned study text", () => {
+  const pages = [
+    { page: 1, lines: [
+      "विषय सूची",
+      "राजस्थान का परिचय | 1",
+      "राजस्थान की भौतिक संरचना | 12",
+      "राजस्थान की जलवायु | 24"
+    ] },
+    { page: 3, lines: ["राजस्थान का परिचय", "राजस्थान का वास्तविक अध्ययन पाठ यहाँ उपलब्ध है।"] }
+  ];
+  const cleaned = cleanPages(pages);
+  assert.deepEqual(cleaned.map(page => page.page), [3]);
+  assert.match(cleaned[0].text, /वास्तविक अध्ययन पाठ/);
+});
+
 test("ordinary single-space sentence ending in a year is not a TOC entry", () => {
   const pages = [
     { page: 1, lines: [
