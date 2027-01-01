@@ -199,6 +199,42 @@ test("MCQ answer indexes cannot point beyond the available options", () => {
   assert.equal(validateMcqPayload([{ ...base, answer: 4 }]).length, 0);
 });
 
+test("MCQ validation preserves explicit option keys instead of remapping shuffled choices", () => {
+  const item = {
+    question: "कुंजी वाले विकल्पों में सही उत्तर कौन-सा है?",
+    options: [
+      { key: "C", text: "तीसरा" },
+      { key: "A", text: "पहला" },
+      { key: "D", text: "चौथा" },
+      { key: "B", text: "दूसरा" }
+    ],
+    answer: "A",
+    explanation: "उदाहरण स्पष्टीकरण।"
+  };
+  const result = validateMcqPayload([item]);
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].options.map(option => option.key), ["C", "A", "D", "B"]);
+  assert.equal(result[0].answer, "A");
+});
+
+test("MCQ validation rejects partially keyed or duplicate option keys", () => {
+  const base = {
+    question: "अमान्य कुंजी वाला प्रश्न कौन-सा है?",
+    options: [
+      { key: "A", text: "पहला" },
+      { key: "A", text: "दूसरा" },
+      { key: "C", text: "तीसरा" },
+      { key: "D", text: "चौथा" }
+    ],
+    answer: "A"
+  };
+  assert.equal(validateMcqPayload([base]).length, 0);
+  assert.equal(validateMcqPayload([{
+    ...base,
+    options: [{ key: "A", text: "पहला" }, "दूसरा", "तीसरा", "चौथा"]
+  }]).length, 0);
+});
+
 test("five-option MCQs accept the fifth option index", () => {
   const item = {
     question: "पाँच विकल्पों में सही उत्तर कौन-सा है?",
