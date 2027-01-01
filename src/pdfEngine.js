@@ -889,6 +889,10 @@ export async function updatePdfRange(pdfs, id, rangeText, options = {}) {
       out.push({
         ...item,
         range: trimmed,
+        extractedPages: [],
+        chapters: [],
+        pageQuality: [],
+        diagnostics: null,
         statusText: "PDF unreadable — text not available"
       });
     }
