@@ -1105,6 +1105,36 @@ test("aligned two-column PDF table rows preserve cell boundaries", () => {
   assert.deepEqual(result.lines, ["राजस्थान | जयपुर", "मध्यप्रदेश | भोपाल"]);
 });
 
+test("repeated three-column PDF tables retain row-major order", () => {
+  const rows = [
+    ["राज्य", "राजधानी", "भाषा"],
+    ["Rajasthan", "Jaipur", "Hindi"],
+    ["Gujarat", "Gandhinagar", "Gujarati"],
+    ["Punjab", "Chandigarh", "Punjabi"]
+  ];
+  const items = rows.flatMap((row, index) => [
+    { text: row[0], x: 40, y: 720 - index * 24, width: 70, height: 10, streamOrder: index * 3 },
+    { text: row[1], x: 220, y: 720 - index * 24, width: 80, height: 10, streamOrder: index * 3 + 1 },
+    { text: row[2], x: 410, y: 720 - index * 24, width: 65, height: 10, streamOrder: index * 3 + 2 }
+  ]);
+  const result = orderPdfTextItems(items, 600);
+  assert.equal(result.columnSplit, null);
+  assert.deepEqual(result.lines, rows.map(row => row.join(" | ")));
+});
+
+test("three-column table detection does not trigger on two-column article prose", () => {
+  const items = [];
+  let streamOrder = 0;
+  for (const [column, x] of [["L", 40], ["R", 350]]) {
+    for (let row = 0; row < 6; row += 1) {
+      items.push({ text: column + (row + 1), x, y: 700 - row * 24, width: 80, height: 10, streamOrder: streamOrder++ });
+    }
+  }
+  const result = orderPdfTextItems(items, 600);
+  assert.ok(result.columnSplit > 50 && result.columnSplit < 350);
+  assert.deepEqual(result.lines, ["L1", "L2", "L3", "L4", "L5", "L6", "R1", "R2", "R3", "R4", "R5", "R6"]);
+});
+
 test("dense two-column tables retain row-major order instead of column-major order", () => {
   const rows = [
     ["जिला 1", "जयपुर"],
