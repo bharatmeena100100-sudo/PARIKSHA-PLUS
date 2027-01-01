@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHeadingChapters, detectTocChapters, detectOutlineChapters, finalizeChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
 import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, questionReviewPrompt, normalizeExamLanguage, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
-import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
+import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion, formatSlowThreshold } from "../src/testEngine.js";
 import { normalizeAttemptRecord } from "../src/storage.js";
 import { mergeExtractedPages } from "../src/mergeEngine.js";
 
@@ -1149,6 +1149,13 @@ test("a page emptied by repeated-header cleanup is routed for OCR", () => {
   assert.deepEqual(reconciled.map(page => page.page), [1, 2, 3, 4]);
 });
 
+
+test("slow-question threshold labels reflect the configured threshold", () => {
+  assert.equal(formatSlowThreshold(45), "45s+");
+  assert.equal(formatSlowThreshold(120), "120s+");
+  assert.equal(formatSlowThreshold(5), "30s+");
+  assert.equal(formatSlowThreshold(7200), "3600s+");
+});
 
 test("validated question-level marking is preserved for the CBT player", () => {
   const [question] = validateMcqPayload([{
