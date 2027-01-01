@@ -222,6 +222,22 @@ test("two-column PDF text is read down the left column before the right", () => 
   assert.deepEqual(result.lines, ["L1", "L2", "L3", "L4", "L5", "L6", "R1", "R2", "R3", "R4", "R5", "R6"]);
 });
 
+test("full-width headings remain between two-column text blocks", () => {
+  const items = [];
+  let streamOrder = 0;
+  for (const [column, x] of [["L", 50], ["R", 350]]) {
+    for (let row = 0; row < 6; row += 1) {
+      items.push({ text: column + (row + 1), x, y: 700 - row * 24, width: 90, height: 10, streamOrder: streamOrder++ });
+    }
+  }
+  items.push({ text: "FULL WIDTH SECTION HEADING", x: 50, y: 640, width: 500, height: 12, streamOrder: streamOrder++ });
+  const result = orderPdfTextItems(items, 600);
+  const headingIndex = result.lines.indexOf("FULL WIDTH SECTION HEADING");
+  assert.ok(headingIndex > result.lines.indexOf("L3"));
+  assert.ok(headingIndex < result.lines.indexOf("L4"));
+  assert.ok(headingIndex < result.lines.indexOf("R4"));
+});
+
 test("single-column PDF text keeps top-to-bottom order without a false gutter", () => {
   const items = Array.from({ length: 12 }, (_, index) => ({
     text: "Line " + (index + 1), x: 55, y: 760 - index * 22, height: 10, streamOrder: index
