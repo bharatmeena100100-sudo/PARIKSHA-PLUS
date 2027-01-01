@@ -258,9 +258,13 @@ export function detectTocChapters(rawPages, totalPages) {
       // two-column TOC separator branch impossible to reach.
       const line = String(rawLine || "").trim();
       const match = line.match(/^(.{3,100}?)\s*(?:\.{2,}|…{2,})\s*([०-९\d]{1,4})\s*$/);
-      // Without dotted leaders, require an actual aligned gap before the page
-      // number so an ordinary sentence ending in a year is not a TOC entry.
-      const simpleMatch = match || line.match(/^(.{3,90}?)\s{2,}([०-९\d]{1,4})\s*$/);
+      // PDF text reconstruction may collapse visual alignment whitespace.
+      // A pipe is inserted for repeated aligned cells, so accept it as a
+      // conservative TOC title/page separator as well.
+      const alignedCellMatch = line.match(/^(.{3,90}?)\s*\|\s*([०-९\d]{1,4})\s*$/);
+      // Without dotted leaders or a reconstructed cell separator, require
+      // an actual aligned gap before the page number.
+      const simpleMatch = match || alignedCellMatch || line.match(/^(.{3,90}?)\s{2,}([०-९\d]{1,4})\s*$/);
       if (!simpleMatch) continue;
 
       const title = simpleMatch[1]
