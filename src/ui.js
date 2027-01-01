@@ -1,4 +1,25 @@
 import { I18N } from "./i18n.js";
+import { watchAuth } from "./firebaseSync.js";
+
+let currentFirebaseUser = null;
+
+export function getCurrentFirebaseUser() {
+  return currentFirebaseUser;
+}
+
+export function initAuthWatcher(onUserChange) {
+  try {
+    return watchAuth((user) => {
+      currentFirebaseUser = user || null;
+      if (typeof onUserChange === "function") {
+        onUserChange(currentFirebaseUser);
+      }
+    });
+  } catch (err) {
+    console.warn("Auth watcher failed:", err);
+    return () => {};
+  }
+}
 
 export function formatQuestionText(text) {
   return String(text || "")
