@@ -3,6 +3,7 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut,
+  sendPasswordResetEmail,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
 import {
@@ -28,6 +29,14 @@ export async function signInEmail(email, password) {
 
 export async function logoutUser() {
   await signOut(auth);
+}
+
+export async function resetPasswordEmail(email) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!cleanEmail) {
+    throw new Error("कृपया पहले अपना ईमेल दर्ज करें।");
+  }
+  await sendPasswordResetEmail(auth, cleanEmail);
 }
 
 export async function saveUserAttempt(uid, attemptId, data) {
