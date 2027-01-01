@@ -126,6 +126,16 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
   return result;
 }
 
+export function parseSourcePageNumber(value) {
+  const source = String(value ?? "").trim();
+  if (!source) return null;
+  // A citation must identify one physical PDF page, not a range or a list.
+  const numbers = source.match(/\\d+/g) || [];
+  if (numbers.length !== 1) return null;
+  const page = Number(numbers[0]);
+  return Number.isSafeInteger(page) && page > 0 ? page : null;
+}
+
 function validateBatchPayload(items, batch, examName) {
   if (!Array.isArray(items)) return [];
   const candidates = batch.pages.map(page => ({
@@ -172,7 +182,7 @@ export function validateReviewedPayload(items, sourcePages, examName) {
     // Only constrain by PDF ID when the model explicitly returned one.
     const explicitPdfId = String(raw?.note_ref?.pdf_id || "").trim();
     const snippet = String(question.snippet || "").replace(/\s+/g, " ").trim().toLowerCase();
-    if (!Number.isFinite(pageNumber) || snippet.length < 12) continue;
+    if (pageNumber == null || snippet.length < 12) continue;
     const matches = candidates.filter(page =>
       page.page === pageNumber && page.text.includes(snippet) &&
       (!explicitPdfId || page.pdfId === explicitPdfId)
