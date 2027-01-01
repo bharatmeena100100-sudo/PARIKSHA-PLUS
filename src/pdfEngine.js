@@ -583,8 +583,10 @@ export async function extractPdfPagesText(
         throw new Error("PDF extraction cancelled");
       }
 
-      const page = await doc.getPage(pageNumber);
+      let page;
+      let pageRecorded = false;
       try {
+        page = await doc.getPage(pageNumber);
         if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
         const content = await page.getTextContent({
           normalizeWhitespace: true,
@@ -609,20 +611,20 @@ export async function extractPdfPagesText(
         }
 
         const pageWidth = Number(page.view?.[2] || 0) - Number(page.view?.[0] || 0);
-        const normalizedLines = orderPdfTextItems(positionedItems, pageWidth).lines;
-
-        const joined = normalizedLines.join(" ");
+        const normalizedLines = orderPdfTextItems(positionedItems, pageWidth);
+        const joined = normalizedLines.lines.join(" ");
         const quality = calculatePageQuality(joined);
 
         raw.push({
           page: pageNumber,
-          lines: normalizedLines
+          lines: normalizedLines.lines
         });
 
         pageQuality.push({
           page: pageNumber,
           ...quality
         });
+        pageRecorded = true;
 
         if (typeof options.onProgress === "function") {
           options.onProgress({
@@ -631,9 +633,19 @@ export async function extractPdfPagesText(
             page: pageNumber
           });
         }
-
+      } catch (error) {
+        if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
+        // A single damaged page must not abort the entire PDF. Record it as
+        // unreadable so the OCR pass can retry that physical page.
+        if (!pageRecorded) {
+          raw.push({ page: pageNumber, lines: [] });
+          pageQuality.push({
+            page: pageNumber,
+            ...calculatePageQuality("")
+          });
+        }
       } finally {
-        page.cleanup?.();
+        page?.cleanup?.();
       }
     }
 
