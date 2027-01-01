@@ -433,7 +433,8 @@ test("QA review prompts enforce the same Hindi English script policy", () => {
   const questions = [{ question: "sample" }];
   assert.match(questionReviewPrompt("en", questions), /English only in Latin script/);
   assert.match(questionReviewPrompt("hi", questions), /Hindi only in Unicode Devanagari/);
-  assert.match(questionReviewPrompt("bi", questions), /Every question, every option and every explanation must include both languages/);
+  assert.match(questionReviewPrompt("bi", questions), /Every question and explanation must include both languages/);
+  assert.match(questionReviewPrompt("bi", questions), /language-neutral numbers, mathematical expressions and symbols may remain unchanged/);
   assert.match(questionReviewPrompt("bi", questions), /Do not use any other language or script/);
 });
 
@@ -483,6 +484,10 @@ test("MCQ validation enforces the selected language in every question option and
   assert.equal(validateMcqPayload([{ ...hindi, explanation: "" }], { examLang: "hi" })[0].explanation, "दिए गए अध्ययन स्रोत के आधार पर स्पष्टीकरण।");
   assert.match(validateMcqPayload([{ ...bilingual, explanation: "" }], { examLang: "bi" })[0].explanation, /स्पष्टीकरण.*Explanation/);
   assert.equal(validateMcqPayload([{ ...bilingual, options: bilingual.options.map((value, i) => i === 0 ? "जयपुर" : value) }], { examLang: "bi" }).length, 0);
+  const numericOptions = { ...bilingual, options: ["10", "20", "30", "40"], answer: "B" };
+  assert.equal(validateMcqPayload([numericOptions], { examLang: "bi" }).length, 1);
+  const formulaOptions = { ...bilingual, options: ["A²", "B²", "C²", "D²"], answer: "A" };
+  assert.equal(validateMcqPayload([formulaOptions], { examLang: "bi" }).length, 1);
 });
 
 test("question prompts enforce English Hindi and bilingual output modes", () => {
@@ -493,6 +498,7 @@ test("question prompts enforce English Hindi and bilingual output modes", () => 
   assert.match(questionPrompt({ ...common, examLang: "en" }), /English only in Latin script/);
   assert.match(questionPrompt({ ...common, examLang: "hi" }), /Hindi only in Unicode Devanagari/);
   assert.match(questionPrompt({ ...common, examLang: "bi" }), /Do not use any other language or script/);
+  assert.match(questionPrompt({ ...common, examLang: "bi" }), /language-neutral numbers, mathematical expressions and symbols may remain unchanged/);
   assert.match(getQuestionLanguagePolicy("hi"), /Do not use English or any other Indian language or script/);
   assert.match(getQuestionLanguagePolicy("bi"), /Every question, every option and every explanation must include both languages/);
 });
