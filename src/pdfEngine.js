@@ -107,11 +107,18 @@ export function cleanPages(raw) {
   const normalize = (line) =>
     line.toLowerCase().replace(/\d+/g, "#").trim();
 
-  const seen = new Map();
-
+  // Repeated text is only treated as a running header/footer when it
+  // repeatedly appears at a page edge. Repeated facts or labels in the body
+  // must remain available to question generation.
+  const edgeSeen = new Map();
   for (const { lines } of raw) {
-    for (const key of new Set(lines.map(normalize))) {
-      seen.set(key, (seen.get(key) || 0) + 1);
+    const edgeLines = new Set([
+      ...lines.slice(0, 3),
+      ...lines.slice(-2)
+    ].map(normalize));
+    for (const key of edgeLines) {
+      if (!key) continue;
+      edgeSeen.set(key, (edgeSeen.get(key) || 0) + 1);
     }
   }
 
@@ -123,7 +130,11 @@ export function cleanPages(raw) {
     .map(({ page, lines }) => ({
       page,
       text: lines
-        .filter((line) => !(line.length < 100 && seen.get(normalize(line)) >= limit))
+        .filter((line, index) => {
+          const key = normalize(line);
+          const isPageEdge = index < 3 || index >= Math.max(0, lines.length - 2);
+          return !(isPageEdge && line.length < 100 && edgeSeen.get(key) >= limit);
+        })
         .filter((line) => !isNoiseLine(line))
         .filter(
           (line) =>
