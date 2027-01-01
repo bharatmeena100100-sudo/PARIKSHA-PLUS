@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
+import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
 import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
@@ -142,6 +142,16 @@ test("reviewed source matching rejects duplicate records even with the same PDF 
   }];
   const sources = [1, 2].map(() => ({ pdfId: "pdf_a", page: 7, text: evidence }));
   assert.equal(validateReviewedPayload(reviewed, sources, "RAS").length, 0);
+});
+
+test("front matter pages are excluded from OCR only when body pages exist", () => {
+  const pages = [
+    { page: 1, lines: ["Contents", "Chapter One ........ 4", "Chapter Two ........ 8"] },
+    { page: 2, lines: ["अध्याय 1 राजस्थान का परिचय", "राजस्थान का विस्तृत भूगोल और इतिहास तथा महत्वपूर्ण तथ्य"] },
+    { page: 3, lines: ["अध्याय 2 राजस्थान की जलवायु", "राजस्थान की जलवायु का विस्तृत वर्णन और महत्वपूर्ण तथ्य"] }
+  ];
+  assert.deepEqual([...getExcludedFrontMatterPageNumbers(pages)], [1]);
+  assert.deepEqual([...getExcludedFrontMatterPageNumbers([pages[0]])], []);
 });
 
 test("page ranges accept Hindi numerals", () => {
