@@ -757,6 +757,8 @@ test("numeric option text is not confused with a zero-based answer index", () =>
   const indexAnswer = validateMcqPayload([{ ...base, answer_index: 1 }]);
   assert.equal(indexAnswer.length, 1);
   assert.equal(indexAnswer[0].answer, "B");
+  assert.equal(validateMcqPayload([{ ...base, answer_index: null }]).length, 0);
+  assert.equal(validateMcqPayload([{ ...base, answer_index: "" }]).length, 0);
   assert.equal(validateMcqPayload([{ ...base, answer: "4" }])[0].answer, "D");
 });
 
