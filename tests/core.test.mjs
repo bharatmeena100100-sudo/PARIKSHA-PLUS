@@ -365,18 +365,19 @@ test("validated question-specific marks override global scoring without changing
   assert.deepEqual(validated[1].marking, { correct: 1, wrong: -1 / 3 });
   assert.equal("marking" in validated[2], false);
   const base = createTestSession(validated, { correct: 1, wrong: -0.25 });
-  const answered = selectOption(selectOption(base, validated[0].id || validated[0].question, "A"), validated[1].id || validated[1].question, "B");
   // Normalized questions receive IDs in the app; assign deterministic IDs for this engine-level test.
   const withIds = {
     ...base,
     questions: validated.map((question, index) => ({ ...question, id: "per-q-" + index }))
   };
-  const session = selectOption(selectOption(withIds, "per-q-0", "A"), "per-q-1", "B");
+  const session = selectOption(
+    selectOption(selectOption(withIds, "per-q-0", "A"), "per-q-1", "B"),
+    "per-q-2", "B"
+  );
   const result = buildAttemptAnalytics(session);
-  assert.equal(result.score, 1.75);
+  assert.equal(result.score, 1.42);
   assert.equal(result.correct, 1);
-  assert.equal(result.wrong, 1);
-  assert.equal(answered.answers[validated[0].id || validated[0].question], "A");
+  assert.equal(result.wrong, 2);
 });
 
 test("attempt analytics revalidates tampered positive penalties", () => {
