@@ -505,6 +505,26 @@ test("full-width headings remain between two-column text blocks", () => {
   assert.ok(headingIndex < result.lines.indexOf("R4"));
 });
 
+test("clear multi-cell PDF table rows preserve cell boundaries", () => {
+  const items = [
+    { text: "जिला", x: 40, y: 700, width: 45, height: 10, streamOrder: 0 },
+    { text: "क्षेत्रफल", x: 180, y: 700, width: 60, height: 10, streamOrder: 1 },
+    { text: "जनसंख्या", x: 360, y: 700, width: 65, height: 10, streamOrder: 2 }
+  ];
+  const result = orderPdfTextItems(items, 600);
+  assert.deepEqual(result.lines, ["जिला | क्षेत्रफल | जनसंख्या"]);
+});
+
+test("normal PDF sentence fragments are not mistaken for table cells", () => {
+  const items = [
+    { text: "राजस्थान", x: 40, y: 700, width: 48, height: 10, streamOrder: 0 },
+    { text: "की", x: 94, y: 700, width: 12, height: 10, streamOrder: 1 },
+    { text: "जलवायु", x: 112, y: 700, width: 42, height: 10, streamOrder: 2 }
+  ];
+  const result = orderPdfTextItems(items, 600);
+  assert.deepEqual(result.lines, ["राजस्थान की जलवायु"]);
+});
+
 test("single-column PDF text keeps top-to-bottom order without a false gutter", () => {
   const items = Array.from({ length: 12 }, (_, index) => ({
     text: "Line " + (index + 1), x: 55, y: 760 - index * 22, height: 10, streamOrder: index
