@@ -188,28 +188,41 @@ export function getAttemptsHistory() {
   return Array.isArray(list) ? list : [];
 }
 
-export function saveAttemptRecord(record) {
-  if (!record || typeof record !== "object") return getAttemptsHistory();
-  const current = getAttemptsHistory();
-  const entry = {
+function finiteRecordNumber(value, fallback = 0) {
+  if (value == null || value === "") return fallback;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+export function normalizeAttemptRecord(record = {}) {
+  const totalQuestions = Math.max(0, Math.floor(finiteRecordNumber(record.totalQuestions, 0)));
+  return {
     id: record.id || "att_" + Date.now(),
     testId: record.testId || "",
     title: record.title || "Mock Test",
     exam: record.exam || "RRB JE CBT-2",
     mode: record.mode || "exam",
     submitReason: record.submitReason || "manual",
-    score: Number(record.score ?? 0),
-    accuracy: Number(record.accuracy ?? 0),
-    correct: Number(record.correct ?? 0),
-    wrong: Number(record.wrong ?? 0),
-    unattempted: Number(record.unattempted ?? 0),
-    penaltyApplied: Number(record.penaltyApplied ?? 0),
-    slowFlagCount: Number(record.slowFlagCount ?? 0),
+    totalQuestions,
+    maxScore: finiteRecordNumber(record.maxScore, totalQuestions),
+    score: finiteRecordNumber(record.score, 0),
+    accuracy: Math.max(0, Math.min(100, finiteRecordNumber(record.accuracy, 0))),
+    correct: Math.max(0, Math.floor(finiteRecordNumber(record.correct, 0))),
+    wrong: Math.max(0, Math.floor(finiteRecordNumber(record.wrong, 0))),
+    unattempted: Math.max(0, Math.floor(finiteRecordNumber(record.unattempted, 0))),
+    penaltyApplied: Math.max(0, finiteRecordNumber(record.penaltyApplied, 0)),
+    slowFlagCount: Math.max(0, Math.floor(finiteRecordNumber(record.slowFlagCount, 0))),
     weakestTopic: record.weakestTopic || "General",
     topicBreakdown: Array.isArray(record.topicBreakdown) ? record.topicBreakdown : [],
     questionReview: Array.isArray(record.questionReview) ? record.questionReview : [],
     submittedAt: record.submittedAt || new Date().toISOString()
   };
+}
+
+export function saveAttemptRecord(record) {
+  if (!record || typeof record !== "object") return getAttemptsHistory();
+  const current = getAttemptsHistory();
+  const entry = normalizeAttemptRecord(record);
   const next = [entry, ...current].slice(0, 100);
   safeWriteJson(STORAGE_KEYS.attempts, next);
   return next;
