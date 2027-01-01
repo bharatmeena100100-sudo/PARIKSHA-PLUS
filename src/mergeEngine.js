@@ -56,7 +56,7 @@ export function mergeExtractedPages(pdfs = []) {
         }
         seen.add(fp);
         merged.push({
-          id: `${pdf?.id || "pdf"}_p${p?.page || 1}_${merged.length}`,
+          id: `${sourceKey}_p${p?.page || 1}_${merged.length}`,
           sourceLabel,
           fileName,
           page: p?.page || 1,
