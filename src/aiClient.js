@@ -405,9 +405,9 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
   const markingLabel = "+" + formatMark(examMarking.correct) + " / " + formatMark(examMarking.wrong);
   const questions = finalItems.map((q, index) => ({
     id: "q_" + Date.now() + "_" + index, number: "Q." + (index + 1) + "/" + finalItems.length,
-    marking: markingLabel,
     section: q.section, topic: q.topic, difficulty: q.difficulty, question: q.question,
     options: q.options, answer: q.answer, explanation: q.explanation,
+    ...(q.marking ? { marking: q.marking } : {}),
     sourcePage: q.sourcePage, snippet: q.snippet, note_ref: q.note_ref
   }));
   const shortfall = requestedCount - questions.length;
