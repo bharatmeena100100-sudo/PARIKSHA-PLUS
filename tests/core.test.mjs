@@ -230,3 +230,18 @@ test("single-column PDF text keeps top-to-bottom order without a false gutter", 
   assert.equal(result.columnSplit, null);
   assert.deepEqual(result.lines, items.map(item => item.text));
 });
+
+
+test("large 400-page PDFs are covered across non-empty generation batches", () => {
+  const pages = Array.from({ length: 400 }, (_, index) => ({
+    pdfId: "large", label: "Large PDF", page: index + 1,
+    text: ("राजस्थान भूगोल तथ्य और अवधारणाएँ पृष्ठ " + (index + 1) + "। ").repeat(35)
+  }));
+  const batches = buildCoverageBatches(pages, 20);
+  const covered = batches.flatMap(batch => batch.pages.map(page => page.page));
+  assert.equal(covered.length, 400);
+  assert.deepEqual(covered, pages.map(page => page.page));
+  assert.ok(batches.length > 1);
+  assert.ok(batches.every(batch => batch.pages.length > 0 && batch.count > 0));
+  assert.equal(batches.reduce((sum, batch) => sum + batch.count, 0), 20);
+});
