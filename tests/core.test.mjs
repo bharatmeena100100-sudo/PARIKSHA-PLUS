@@ -320,6 +320,13 @@ test("chapter finalization rejects invalid physical pages and prevents zero-page
   ]);
 });
 
+test("chapter titles collapse repeated whitespace during finalization", () => {
+  const chapters = finalizeChapters([
+    { title: "  अध्याय   1   :   राजस्थान   ", startPage: 2 }
+  ], 5);
+  assert.equal(chapters[0].title, "अध्याय 1 : राजस्थान");
+});
+
 test("chapter ranges are clamped to selected PDF pages", () => {
   const chapters = limitChaptersToRange([
     { id: "a", title: "पहला अध्याय", startPage: 1, endPage: 10 },
