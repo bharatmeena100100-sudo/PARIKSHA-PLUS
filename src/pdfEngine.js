@@ -103,6 +103,16 @@ function isFrontMatter({ page, lines }) {
   return lines.length >= 8 && numbered / lines.length >= 0.4;
 }
 
+export function getExcludedFrontMatterPageNumbers(rawPages) {
+  const pages = Array.isArray(rawPages) ? rawPages : [];
+  const hasBodyPages = pages.some(page => !isFrontMatter(page));
+  return new Set(
+    hasBodyPages
+      ? pages.filter(page => isFrontMatter(page)).map(page => page.page)
+      : []
+  );
+}
+
 export function cleanPages(raw) {
   const normalize = (line) =>
     line.toLowerCase().replace(/\d+/g, "#").trim();
@@ -814,12 +824,7 @@ export async function extractPdfPagesText(
     // Pages deliberately excluded as front matter are not extraction failures.
     // Otherwise the OCR pass would read them again and reinsert their contents,
     // undoing the front-matter filter.
-    const hasBodyPages = raw.some(page => !isFrontMatter(page));
-    const excludedFrontMatter = new Set(
-      hasBodyPages
-        ? raw.filter(page => isFrontMatter(page)).map(page => page.page)
-        : []
-    );
+    const excludedFrontMatter = getExcludedFrontMatterPageNumbers(raw);
     pageQuality.splice(0, pageQuality.length, ...reconciledQuality.map(page => ({
       ...page,
       excluded: excludedFrontMatter.has(page.page)
