@@ -8,7 +8,7 @@ import { cache } from "./cache.js";
 import { initRouter } from "./router.js";
 import { MAX_PDFS, createInitialPdfState, addPdfFile, removePdfById, updatePdfRange } from "./pdfEngine.js";
 import { mergeExtractedPages, detectConflicts } from "./mergeEngine.js";
-import { generateMockQuestions, askGemini } from "./aiClient.js";
+import { generateMockQuestions, askGemini, normalizeExamLanguage } from "./aiClient.js";
 import { getExamProfile, createTestSession, goToQuestion, selectOption, clearResponse, toggleMarkForReview, tickSession, nextQuestion, getPaletteStatus, buildAttemptAnalytics, formatHms } from "./testEngine.js";
 
 function escapeHtml(value) {
@@ -218,12 +218,18 @@ async function initApp() {
   const segButtons = document.querySelectorAll("#tab-home .seg-btn");
   const genTestBtn = document.getElementById("genTestBtn");
   const examLang = document.getElementById("examLang");
-  examLang.value = cache.get("pariksha_exam_lang", "en");
+  examLang.value = normalizeExamLanguage(cache.get("pariksha_exam_lang", "en"));
+  cache.set("pariksha_exam_lang", examLang.value);
   document.getElementById("customExam").addEventListener("change", (e) => {
     const name = e.target.value.trim();
     if (name) applyExam(name);
   });
-  examLang.addEventListener("change", () => cache.set("pariksha_exam_lang", examLang.value));
+  examLang.addEventListener("change", () => {
+    const value = normalizeExamLanguage(examLang.value);
+    examLang.value = value;
+    cache.set("pariksha_exam_lang", value);
+    syncCloudNow();
+  });
 
   function updateAuthUi(user) {
     currentUser = user || null;
@@ -1375,7 +1381,10 @@ async function initApp() {
         }));
         const prefs = cloud?.prefs;
         if (prefs?.exam) applyExam(prefs.exam);
-        if (prefs?.examLang) examLang.value = prefs.examLang;
+        if (prefs?.examLang) {
+          examLang.value = normalizeExamLanguage(prefs.examLang);
+          cache.set("pariksha_exam_lang", examLang.value);
+        }
         renderCustomTests();
         renderProgressTab();
         await syncCloudNow();
