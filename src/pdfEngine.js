@@ -331,7 +331,8 @@ export function detectTocChapters(rawPages, totalPages) {
 
 // Fallback chapter detection when PDF bookmarks are missing.
 export function detectHeadingChapters(rawPages) {
-  const found = [];
+  const explicitFound = [];
+  const numberedFound = [];
   const seenTitles = new Set();
   let explicitCount = 0;
   let numberedCount = 0;
@@ -349,16 +350,23 @@ export function detectHeadingChapters(rawPages) {
       if (!key || seenTitles.has(key)) continue;
 
       seenTitles.add(key);
-      if (isExplicit) explicitCount += 1;
-      else if (isNumbered) numberedCount += 1;
-      found.push({ title, startPage: page.page });
+      const chapter = { title, startPage: page.page };
+      if (isExplicit) {
+        explicitCount += 1;
+        explicitFound.push(chapter);
+      } else if (isNumbered) {
+        numberedCount += 1;
+        numberedFound.push(chapter);
+      }
       break;
     }
   }
 
-  // A lone numbered list item is not enough evidence of a chapter boundary.
-  if (!explicitCount && numberedCount < 2) return [];
-  return found;
+  // A lone explicit chapter heading is useful as a reviewable boundary,
+  // but it must not make unrelated numbered list items look like chapters.
+  // Numbered headings are accepted only when at least two corroborate them.
+  if (numberedCount < 2) return explicitFound;
+  return [...explicitFound, ...numberedFound].sort((a, b) => a.startPage - b.startPage);
 }
 
 export function finalizeChapters(chapters, totalPages) {
