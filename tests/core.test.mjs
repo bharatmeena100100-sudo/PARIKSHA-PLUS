@@ -233,6 +233,26 @@ test("invalid or ambiguous page ranges are rejected instead of silently selectin
   }
 });
 
+test("chapter boundaries are clipped to the selected physical PDF page range", () => {
+  const chapters = limitChaptersToRange([
+    { id: "old_1", title: "Chapter 1", startPage: 1, endPage: 10 },
+    { id: "old_2", title: "Chapter 2", startPage: 11, endPage: 25 },
+    { id: "old_3", title: "Chapter 3", startPage: 26, endPage: 40 }
+  ], 8, 30);
+  assert.deepEqual(chapters.map(item => [item.startPage, item.endPage]), [
+    [8, 10], [11, 25], [26, 30]
+  ]);
+  assert.deepEqual(chapters.map(item => item.id), ["chapter_1", "chapter_2", "chapter_3"]);
+});
+
+test("chapter range falls back to selected pages when no detected chapter overlaps", () => {
+  assert.deepEqual(limitChaptersToRange([
+    { id: "chapter_1", title: "Outside", startPage: 1, endPage: 5 }
+  ], 12, 16), [{
+    id: "chapter_1", title: "Selected Pages", startPage: 12, endPage: 16
+  }]);
+});
+
 test("page cleaning preserves meaningful Hindi and Unicode text", () => {
   const pages = cleanPages([
     { page: 1, lines: ["राजस्थान की जलवायु और वर्षा का विस्तृत अध्ययन", "यहाँ महत्वपूर्ण भौगोलिक तथ्य दिए गए हैं।"] }
