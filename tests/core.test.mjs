@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
+import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHeadingChapters, detectTocChapters, finalizeChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
 import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
@@ -225,6 +225,22 @@ test("chapter detection requires evidence for ordinary numbered headings", () =>
   assert.deepEqual(detectHeadingChapters([
     { page: 1, lines: ["1. एक सामान्य सूची बिंदु"] }
   ]), []);
+});
+
+test("chapter finalization rejects invalid physical pages and prevents zero-page duplicates", () => {
+  const chapters = finalizeChapters([
+    { title: "अमान्य शून्य", startPage: 0 },
+    { title: "अमान्य दशमलव", startPage: 2.5 },
+    { title: "दस्तावेज़ से बाहर", startPage: 99 },
+    { title: "पहला अध्याय", startPage: 3 },
+    { title: "उसी पृष्ठ का दूसरा bookmark", startPage: 3 },
+    { title: "दूसरा अध्याय", startPage: 7 },
+    { title: "अमान्य Infinity", startPage: Infinity }
+  ], 10);
+  assert.deepEqual(chapters.map(item => [item.title, item.startPage, item.endPage]), [
+    ["पहला अध्याय", 3, 6],
+    ["दूसरा अध्याय", 7, 10]
+  ]);
 });
 
 test("chapter ranges are clamped to selected PDF pages", () => {
