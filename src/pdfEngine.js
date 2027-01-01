@@ -1,4 +1,3 @@
-
 export const MAX_PDFS = 3;
 export const PDF_ENGINE_VERSION = "2.1.0";
 export const DEFAULT_PAGE_BATCH_SIZE = 12;
@@ -93,6 +92,25 @@ export function isLegacyHindi(text) {
     value.match(/(?:^|[^A-Za-z])(?:ikB~?;?Øe|izeq\[k|Hkw&|foHkkx|jktLFkku|tyok;q|izns'k|vkSj|gSa?|dks|esa|ds|dk|dh|FkkA?)(?=$|[^A-Za-z])/gi) || [];
 
   return hits.length >= 2;
+}
+
+// Same rule the question generator uses to drop a page.
+export function isSkippedPage(text, quality) {
+  const value = String(text || "").replace(/\s+/g, " ").trim();
+  return value.length < 25 || Boolean(quality?.legacyHindiFont) || isLegacyHindi(value);
+}
+
+export function getChapterSkipInfo(chapter, pages = [], pageQuality = []) {
+  const textOf = new Map(pages.map(p => [p.page, p.text]));
+  const qualityOf = new Map(pageQuality.map(q => [q.page, q]));
+  let total = 0, skipped = 0, weak = 0;
+  for (let n = Number(chapter.startPage); n <= Number(chapter.endPage); n++) {
+    total++;
+    const quality = qualityOf.get(n);
+    if (isSkippedPage(textOf.get(n), quality)) skipped++;
+    else if (quality && !quality.usable) weak++;
+  }
+  return { total, skipped, weak };
 }
 
 export function isLegacyHindiFont(fontName) {
@@ -352,6 +370,56 @@ export function detectTocChapters(rawPages, totalPages) {
   // entries as chapters. The source page text, not printed TOC numbers,
   // determines the actual PDF page boundaries.
   return matched.length >= 3 ? matched : [];
+}
+
+const asciiDigits = value => String(value || "").replace(/[०-९]/g, d => String("०१२३४५६७८९".indexOf(d)));
+
+// TOC rows with page ranges ("1. राजस्थान की स्थिति 1-18") are the strongest chapter map.
+export function detectTocRangeChapters(rawPages, totalPages) {
+  const limit = Math.min(30, Math.max(8, Math.ceil(totalPages * 0.15)));
+  const rows = [];
+  let lastTocPage = 0;
+  for (const page of rawPages) {
+    if (page.page > limit) continue;
+    for (const line of page.lines) {
+      const m = asciiDigits(line).trim().match(
+        /^(?:\d{1,2}\s*[.)|]\s*(?:\|\s*)?)?(.*?\D)[\s.…|:]+(\d{1,4})\s*(?:-|–|—|से|to)\s*(\d{1,4})$/);
+      if (!m) continue;
+      const start = Number(m[2]);
+      const title = m[1].replace(/[\s.…|:(\[]+$/, "").trim();
+      const previous = rows[rows.length - 1];
+      if (title.length < 2 || start < 1 || Number(m[3]) < start || (previous && start <= previous.start)) continue;
+      rows.push({ title, start });
+      lastTocPage = page.page;
+    }
+  }
+  if (rows.length < 3) return [];
+
+  // Printed page numbers differ from PDF pages: vote for the offset using real headings.
+  const votes = new Map();
+  const body = rawPages.filter(page => page.page > lastTocPage);
+  for (const row of rows) {
+    const key = normalizeChapterMatch(row.title);
+    const hit = key && body.find(page => page.lines.slice(0, 6).some(l => normalizeChapterMatch(l).includes(key)));
+    if (hit) votes.set(hit.page - row.start, (votes.get(hit.page - row.start) || 0) + 1);
+  }
+  const best = [...votes].sort((a, b) => b[1] - a[1])[0];
+  const offset = best && best[1] >= 2 ? best[0] : rows[0].start > lastTocPage ? 0 : lastTocPage;
+  return rows.map((row, i) => ({
+    title: isLegacyHindi(row.title) ? "अध्याय " + (i + 1) : cleanHeading(row.title),
+    startPage: row.start + offset
+  })).filter(row => row.startPage >= 1 && row.startPage <= totalPages);
+}
+
+export const MAX_DETECTED_CHAPTERS = 40;
+
+// Used when detection is clearly fragmented: honest page groups, not fake chapters.
+export function groupPagesIntoBlocks(totalPages, size = Math.max(15, Math.ceil(totalPages / 18))) {
+  const blocks = [];
+  for (let start = 1; start <= totalPages; start += size) {
+    blocks.push({ title: `पेज समूह ${blocks.length + 1} (अध्याय पहचान नहीं हुई)`, startPage: start });
+  }
+  return blocks;
 }
 
 // Fallback chapter detection when PDF bookmarks are missing.
@@ -976,19 +1044,21 @@ export async function extractPdfPagesText(
     // not a useful chapter map. Prefer matched TOC/headings in that case.
     const distinctOutlineStarts = new Set(outlineChapters.map(item => item.startPage));
     const hasChapterOutline = distinctOutlineStarts.size >= 2;
-    const tocChapters = hasChapterOutline
-      ? []
-      : detectTocChapters(structurePages, totalPages);
+    const rangeChapters = detectTocRangeChapters(structurePages, totalPages);
+    const tocChapters = hasChapterOutline ? [] : detectTocChapters(structurePages, totalPages);
     const headingChapters = detectHeadingChapters(structurePages);
-
-    const detectedChapters = finalizeChapters(
-      hasChapterOutline
+    const picked = rangeChapters.length >= 3
+      ? rangeChapters
+      : hasChapterOutline
         ? outlineChapters
         : tocChapters.length
           ? tocChapters
           : headingChapters.length
             ? headingChapters
-            : outlineChapters,
+            : outlineChapters;
+
+    const detectedChapters = finalizeChapters(
+      picked.length > MAX_DETECTED_CHAPTERS ? groupPagesIntoBlocks(totalPages) : picked,
       totalPages
     );
     const chapters = limitChaptersToRange(detectedChapters, start, end);
