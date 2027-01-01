@@ -1,15 +1,25 @@
-import { isLegacyHindi } from "./pdfEngine.js";
+import { isLegacyHindi, isSkippedPage } from "./pdfEngine.js";
 import { buildBlueprintPromptContext, getBlueprint } from "./examBlueprint.js";
 
 export const GEMINI_MODEL = "gemini-2.5-flash";
-const FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+export const DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash"];
+export const MODELS_STORAGE_KEY = "pariksha_gemini_models_v1";
+const MAX_OUTPUT_TOKENS = 32768;
+
+// Override without a code change: localStorage[MODELS_STORAGE_KEY] = "model-a,model-b"
+export function getModelList() {
+  let raw = "";
+  try { raw = localStorage.getItem(MODELS_STORAGE_KEY) || ""; } catch {}
+  const list = [...new Set(raw.split(",").map(m => m.trim()).filter(m => /^gemini-[a-z0-9.-]+$/.test(m)))];
+  return list.length ? list.slice(0, 4) : DEFAULT_MODELS;
+}
 const META_QUESTION = /which page|page (no\.?|number)|table of contents|uploaded file|किस (पेज|पृष्ठ)/i;
 const FRONT_MATTER_QUESTION = /\bsyllabus\b|\bcurricul\w*|\bbook index\b|\bwhich chapter\b|\bin the book\b|पाठ्यक्रम|अनुक्रमणिका|किस अध्याय/i;
 
 function cleanKey(value) { return String(value || "").trim().replace(/^['"]|['"]$/g, "").replace(/\s+/g, ""); }
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 
-function extractJsonArray(raw) {
+function extractJsonArray(raw, { salvage = true } = {}) {
   const s = String(raw || "").replace(/^\uFEFF/, "").replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "").trim();
   try { const v = JSON.parse(s); if (Array.isArray(v)) return v; if (Array.isArray(v.questions)) return v.questions; } catch {}
   const start = s.indexOf("[");
@@ -23,6 +33,19 @@ function extractJsonArray(raw) {
       else if (c === "]" && --depth === 0) return JSON.parse(s.slice(start, i + 1));
     }
   }
+  // Truncated response: keep every complete question object.
+  const found = [];
+  let depth = 0, quoted = false, escaped = false, from = -1;
+  for (let i = start + 1; salvage && start >= 0 && i < s.length; i++) {
+    const c = s[i];
+    if (quoted) { if (escaped) escaped = false; else if (c === "\\") escaped = true; else if (c === '"') quoted = false; continue; }
+    if (c === '"') quoted = true;
+    else if (c === "{") { if (depth++ === 0) from = i; }
+    else if (c === "}" && depth > 0 && --depth === 0) {
+      try { found.push(JSON.parse(s.slice(from, i + 1))); } catch {}
+    }
+  }
+  if (found.length) return found;
   throw new Error("Invalid JSON array");
 }
 
@@ -183,6 +206,11 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
 function normalizeSourceEvidence(value) {
   return String(value || "")
     .normalize("NFC")
+    .replace(/[\u200b-\u200d\ufeff]/g, "")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[‐‑‒–—]/g, "-")
+    .replace(/\s*([|।:;,()])\s*/g, "$1")
     .replace(/\s+/g, " ")
     .trim()
     .toLocaleLowerCase();
@@ -278,6 +306,38 @@ export function validateReviewedPayload(items, sourcePages, examName, examLang) 
     result.push(question);
   }
   return result;
+}
+
+const REASON_TEXT = {
+  quota: "API कोटा / rate limit", api: "API / नेटवर्क त्रुटि", timeout: "समय सीमा (timeout)",
+  json: "JSON पढ़ा नहीं गया", empty: "AI ने खाली जवाब दिया",
+  language: "भाषा जाँच विफल (द्विभाषी में हर प्रश्न, विकल्प में हिंदी + English चाहिए)",
+  model: "मॉडल उपलब्ध नहीं या रिक्वेस्ट अस्वीकार (404/400)", budget: "अधिकतम API रिक्वेस्ट सीमा पूरी",
+  source: "स्रोत जाँच विफल (snippet/पेज PDF से मेल नहीं खाया)", format: "प्रश्न का ढाँचा गलत"
+};
+
+function explainRejection(items, batch, examName, examLang) {
+  const tally = { language: 0, source: 0, format: 0 };
+  for (const raw of items) {
+    if (validateBatchPayload([raw], batch, examName, examLang).length) continue;
+    if (!normalizeQuestion(raw, { exam: examName })) tally.format++;
+    else if (!normalizeQuestion(raw, { exam: examName, examLang })) tally.language++;
+    else tally.source++;
+  }
+  return Object.entries(tally).sort((a, b) => b[1] - a[1])[0][0];
+}
+
+async function runBatch({ key, examName, mode, examLang, batch, count, budget }) {
+  const prompt = questionPrompt({ examName, mode, examLang, count, context: batch.context });
+  const response = await callGeminiWithFallback({ key, prompt, temperature: 0.22, budget });
+  if (!response.ok) {
+    return { questions: [], code: response.code, authError: response.authError, message: response.message };
+  }
+  let items;
+  try { items = extractJsonArray(response.text); } catch { return { questions: [], code: "json", model: response.model }; }
+  if (!items.length) return { questions: [], code: "empty", model: response.model };
+  const questions = validateBatchPayload(items, batch, examName, examLang);
+  return { questions, model: response.model, code: questions.length ? "" : explainRejection(items, batch, examName, examLang) };
 }
 
 export function getAllPages(pdfs, selectedChapterIds = []) {
@@ -377,37 +437,49 @@ export function buildCoverageBatches(pages, requestedCount) {
   return batches;
 }
 
-async function callGeminiWithFallback({ key, prompt, temperature = 0.2 }) {
+async function callGeminiWithFallback({ key, prompt, temperature = 0.2, budget = { left: 12, used: 0 } }) {
   const host = "https://generativelanguage.googleapis.com";
-  let lastError = "API request failed.";
-  for (const model of FALLBACK_MODELS) {
+  const errors = [];
+  const codes = new Set();
+  for (const model of getModelList()) {
     const endpoint = host + "/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(key);
     for (let attempt = 1; attempt <= 2; attempt++) {
+      if (budget.left <= 0) return { ok: false, code: "budget", message: errors.join(" | ") || "Request limit reached." };
+      budget.left--;
+      budget.used++;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 60000);
+      let retrySameModel = true;
       try {
         const response = await fetch(endpoint, {
           method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature, responseMimeType: "application/json" } })
+          body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature, responseMimeType: "application/json", maxOutputTokens: MAX_OUTPUT_TOKENS } })
         });
         if (response.ok) {
           const data = await response.json();
           return { ok: true, model, text: data?.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("\n") || "[]" };
         }
+        const status = response.status;
         const body = (await response.text().catch(() => "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-        lastError = "Gemini API " + response.status + " (" + model + "): " + body.slice(0, 180);
-        if (response.status === 401 || response.status === 403) return { ok: false, authError: true, message: lastError };
-        if (![429, 500, 502, 503, 504].includes(response.status)) break;
+        const detail = "Gemini API " + status + " (" + model + "): " + body.slice(0, 160);
+        errors.push(detail);
+        if (status === 401 || status === 403 || (status === 400 && /api.?key/i.test(body))) return { ok: false, code: "auth", authError: true, message: detail };
+        codes.add(status === 429 ? "quota" : status === 404 || status === 400 ? "model" : "api");
+        // 429/400/404 on one model: never hammer it again, try the next one.
+        retrySameModel = [500, 502, 503, 504].includes(status);
       } catch (error) {
-        lastError = error?.name === "AbortError" ? "Gemini request timed out." : "Network error: " + String(error?.message || error).slice(0, 150);
+        codes.add(error?.name === "AbortError" ? "timeout" : "api");
+        errors.push(error?.name === "AbortError" ? "Gemini request timed out (" + model + ")." : "Network error: " + String(error?.message || error).slice(0, 150));
       } finally {
         // Keep the deadline active until the response body has also been read.
         clearTimeout(timer);
       }
+      if (!retrySameModel) break;
       if (attempt < 2) await sleep(1200 * attempt);
     }
   }
-  return { ok: false, authError: false, message: lastError };
+  const code = ["quota", "timeout", "api", "model"].find(c => codes.has(c)) || "api";
+  return { ok: false, code, authError: false, message: errors.join(" | ") };
 }
 
 export function normalizeExamLanguage(examLang) {
@@ -436,6 +508,9 @@ export function questionReviewPrompt(examLang, questions) {
 
 export function questionPrompt({ examName, mode, examLang, count, context }) {
   const language = getQuestionLanguageInstruction(examLang);
+  const bilingual = normalizeExamLanguage(examLang) === "bi"
+    ? 'Format every question, explanation and worded option as "<Hindi> / <English>", including proper nouns (e.g. "अरावली / Aravalli"). The snippet stays verbatim from the source, never translated.'
+    : "Copy the snippet verbatim from the source, never translated.";
   return [
     "You are an expert competitive-exam question setter for " + examName + ".",
     mode === "pyq"
@@ -444,6 +519,7 @@ export function questionPrompt({ examName, mode, examLang, count, context }) {
     buildBlueprintPromptContext(examName),
     "Write in " + language + ".",
     getQuestionLanguagePolicy(examLang),
+    bilingual,
     "Use only facts and concepts supported by the supplied source context. Do not invent facts, dates, values, standards, formulas or answer keys.",
     "Test subject knowledge, not the PDF, its page numbers, institute, syllabus, index, headings or promotional material.",
     mode === "pyq"
@@ -460,7 +536,11 @@ export function questionPrompt({ examName, mode, examLang, count, context }) {
 export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, examLang = "en", enableQaPass = true, selectedChapterIds = [], onProgress }) {
   const key = cleanKey(apiKey);
   if (!key || key.length < 15 || key.startsWith("http")) return { ok: false, reason: "no_key", message: "कृपया BYOK में सही Gemini API Key पेस्ट करके Save करें।" };
-  const pages = getAllPages(pdfs, selectedChapterIds);
+  const selectedPages = getAllPages(pdfs, selectedChapterIds);
+  const qualityOf = new Map((pdfs || []).flatMap(pdf => (pdf.pageQuality || []).map(q => [String(pdf.id || "pdf_a") + ":" + q.page, q])));
+  const pages = selectedPages.filter(page => !isSkippedPage(page.text, qualityOf.get(String(page.pdfId) + ":" + page.page)));
+  const skippedPages = selectedPages.length - pages.length;
+  if (skippedPages && !pages.length) return { ok: false, reason: "legacy_text", message: "इस PDF का टेक्स्ट KrutiDev/पुराने फ़ॉन्ट या खराब OCR में है, इसलिए स्रोत-आधारित प्रश्न नहीं बन सकते। विकल्प: Unicode या साफ़ स्कैन वाली PDF अपलोड करें।" };
   if (!pages.length) return { ok: false, reason: "no_pdf_text", message: "चुनी गई PDF या अध्यायों से उपयोगी टेक्स्ट नहीं मिला। PDF स्कैन, खराब फ़ॉन्ट या बहुत कम टेक्स्ट वाली हो सकती है।" };
 
   const examName = exam || "RRB JE CBT-2";
@@ -470,43 +550,58 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
 
   const allQuestions = [];
   const models = [];
-  let failedBatches = 0;
+  const failures = [];
+  // Hard ceiling on HTTP requests for this whole generation, QA included.
+  const budget = { left: batches.length * 2 + 6, used: 0 };
+  const FATAL = ["quota", "model", "budget"];
+  let stopped = "";
   for (let batchIndex = 0; batchIndex < batches.length; batchIndex += 1) {
     const batch = batches[batchIndex];
     if (typeof onProgress === "function") onProgress({ stage: "generation", current: batchIndex + 1, total: batches.length });
-    const prompt = questionPrompt({ examName, mode, examLang, count: batch.count, context: batch.context });
-    const response = await callGeminiWithFallback({ key, prompt, temperature: 0.22 });
-    if (!response.ok) {
-      if (response.authError) return { ok: false, reason: "auth_error", message: response.message };
-      failedBatches++;
-      continue;
+    let result = await runBatch({ key, examName, mode, examLang, batch, count: batch.count, budget });
+    // One retry on smaller halves for content problems (not for quota/API errors).
+    if (["json", "empty", "language", "source", "format", "timeout"].includes(result.code)) {
+      const half = Math.ceil(batch.pages.length / 2);
+      const parts = [batch.pages.slice(0, half), batch.pages.slice(half)].filter(p => p.length);
+      const need = Math.max(1, Math.ceil(batch.count / parts.length));
+      for (const part of parts) {
+        const retry = await runBatch({ key, examName, mode, examLang, batch: buildCoverageBatches(part, 1)[0], count: need, budget });
+        if (retry.model) models.push(retry.model);
+        result = { ...retry, questions: [...result.questions, ...retry.questions] };
+        if (result.questions.length >= batch.count || FATAL.includes(retry.code) || retry.authError) break;
+      }
     }
-    models.push(response.model);
-    try {
-      const normalized = validateBatchPayload(extractJsonArray(response.text), batch, examName, examLang);
-      allQuestions.push(...normalized);
-    } catch {
-      failedBatches++;
+    if (result.authError) return { ok: false, reason: "auth_error", message: result.message };
+    if (result.model) models.push(result.model);
+    allQuestions.push(...result.questions);
+    if (!result.questions.length) failures.push({ batch: batchIndex + 1, code: result.code, message: (REASON_TEXT[result.code] || result.code) + (result.message ? " — " + result.message.slice(0, 200) : "") });
+    if (FATAL.includes(result.code)) {
+      stopped = result.code;
+      for (let n = batchIndex + 2; n <= batches.length; n++) failures.push({ batch: n, code: "not_run", message: "नहीं चलाया गया (" + REASON_TEXT[stopped] + ")" });
+      break;
     }
     if (batches.length > 1) await sleep(250);
   }
+  const failedBatches = failures.length;
+  const report = failures.map(f => `Batch ${f.batch}/${batches.length}: ${f.message}`).join("\n");
 
   let unique = validateMcqPayload(allQuestions, { exam: examName, examLang });
   if (!unique.length) {
-    return { ok: false, reason: "empty", message: "AI से वैध, स्रोत-आधारित प्रश्न नहीं बन पाए। कृपया कम प्रश्न संख्या या स्पष्ट टेक्स्ट वाली PDF आजमाएँ।" };
+    const lowText = pages.reduce((sum, p) => sum + p.text.length, 0) < 1500 ? "\nPDF में टेक्स्ट बहुत कम है।" : "";
+    return { ok: false, reason: "empty", failures, requests: budget.used, message: "स्रोत-आधारित प्रश्न नहीं बन पाए।\n" + report + lowText + "\nविकल्प: कम अध्याय चुनें, भाषा Hindi या English करें, या साफ़ टेक्स्ट वाली PDF लें।" };
   }
 
-  if (enableQaPass && unique.length >= 5) {
+  if (enableQaPass && !stopped && unique.length >= 5) {
     const reviewedAll = [];
     let qaCompleted = true;
     for (let offset = 0; offset < unique.length; offset += 35) {
       if (typeof onProgress === "function") onProgress({ stage: "quality-review", current: Math.floor(offset / 35) + 1, total: Math.ceil(unique.length / 35) });
       const slice = unique.slice(offset, offset + 35);
       const qaPrompt = questionReviewPrompt(examLang, slice);
-      const qa = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.05 });
+      const qa = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.05, budget });
       if (!qa.ok) { qaCompleted = false; break; }
       try {
-        const reviewed = validateMcqPayload(extractJsonArray(qa.text), { exam: examName, examLang });
+        const reviewed = validateMcqPayload(extractJsonArray(qa.text, { salvage: false }), { exam: examName, examLang });
         if (reviewed.length < Math.max(1, Math.floor(slice.length * 0.65))) { qaCompleted = false; break; }
         reviewedAll.push(...reviewed);
       } catch { qaCompleted = false; break; }
@@ -534,10 +629,10 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
   }));
   const shortfall = requestedCount - questions.length;
   return {
-    ok: true, questions, modelUsed: [...new Set(models)].join(", "),
+    ok: true, questions, failures, requests: budget.used, modelUsed: [...new Set(models)].join(", "),
     mockCapped: shortfall > 0,
     notice: shortfall > 0
-      ? "PDF में उपलब्ध टेक्स्ट और गुणवत्ता के आधार पर " + questions.length + " अच्छे प्रश्न बने; " + shortfall + " प्रश्न जबरन नहीं बनाए गए।" + (failedBatches ? " कुछ सामग्री-बैच प्रोसेस नहीं हो पाए।" : "")
+      ? "PDF में उपलब्ध टेक्स्ट और गुणवत्ता के आधार पर " + questions.length + " अच्छे प्रश्न बने; " + shortfall + " प्रश्न जबरन नहीं बनाए गए।" + (failedBatches ? "\n" + report : "") + (skippedPages ? "\n" + skippedPages + " खराब-फ़ॉन्ट पेज छोड़े गए।" : "")
       : "प्रश्न पूरे PDF के अलग-अलग हिस्सों से तैयार किए गए हैं।"
   };
 }
