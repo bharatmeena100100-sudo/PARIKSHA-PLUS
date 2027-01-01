@@ -511,8 +511,20 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress, signal) {
   let worker;
   const pages = [];
   const failed = [];
+  let workerTermination = null;
+  const terminateWorker = () => {
+    if (!workerTermination && worker) {
+      workerTermination = worker.terminate().catch(() => {});
+    }
+    return workerTermination || Promise.resolve();
+  };
+  const abortWorker = () => {
+    void terminateWorker();
+  };
   try {
     worker = await createOcrWorker();
+    if (signal?.aborted) throw new Error("PDF extraction cancelled");
+    signal?.addEventListener("abort", abortWorker, { once: true });
     for (let index = 0; index < pageNumbers.length; index += 1) {
       if (signal?.aborted) throw new Error("PDF extraction cancelled");
       const pageNumber = pageNumbers[index];
@@ -526,6 +538,8 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress, signal) {
         for (const scale of [1.65, 2.2]) {
           if (signal?.aborted) throw new Error("PDF extraction cancelled");
           let canvas;
+          let renderTask;
+          const cancelRender = () => renderTask?.cancel?.();
           try {
             const viewport = page.getViewport({ scale });
             canvas = document.createElement("canvas");
@@ -533,7 +547,11 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress, signal) {
             canvas.height = Math.ceil(viewport.height);
             const context = canvas.getContext("2d", { alpha: false });
             if (!context) throw new Error("Canvas unavailable");
-            await page.render({ canvasContext: context, viewport }).promise;
+            if (signal?.aborted) throw new Error("PDF extraction cancelled");
+            renderTask = page.render({ canvasContext: context, viewport });
+            signal?.addEventListener("abort", cancelRender, { once: true });
+            await renderTask.promise;
+            if (signal?.aborted) throw new Error("PDF extraction cancelled");
             const result = await worker.recognize(canvas);
             if (signal?.aborted) throw new Error("PDF extraction cancelled");
             const lines = String(result?.data?.text || "")
@@ -549,6 +567,7 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress, signal) {
             if (signal?.aborted) throw new Error("PDF extraction cancelled");
             // A failed first pass should still allow the higher-resolution retry.
           } finally {
+            signal?.removeEventListener("abort", cancelRender);
             // Release each render buffer before retrying or moving to the next page.
             if (canvas) {
               canvas.width = 0;
@@ -569,7 +588,8 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress, signal) {
       }
     }
   } finally {
-    if (worker) await worker.terminate().catch(() => {});
+    signal?.removeEventListener("abort", abortWorker);
+    await terminateWorker();
   }
   if (signal?.aborted) throw new Error("PDF extraction cancelled");
   return { pages, failed };
