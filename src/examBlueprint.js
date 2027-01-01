@@ -56,6 +56,7 @@ const DEFAULT_BLUEPRINTS = {
 const registry = new Map(Object.entries(DEFAULT_BLUEPRINTS));
 
 function finiteNumber(value, fallback) {
+  if (value == null || value === "") return fallback;
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
 }
