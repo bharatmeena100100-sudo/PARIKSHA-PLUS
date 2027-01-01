@@ -105,12 +105,12 @@ async function loadFirebaseSafe() {
       pushCloudSnapshot:
         mod.pushCloudSnapshot ||
         (typeof mod.saveUserAttempt === "function"
-          ? async (uid, snapshot) => mod.saveUserAttempt(uid, snapshot)
+          ? async (uid, snapshot) => mod.saveUserAttempt(uid, "snapshot", snapshot)
           : null),
       pullCloudSnapshot:
         mod.pullCloudSnapshot ||
         (typeof mod.loadUserAttempt === "function"
-          ? async (uid) => (await mod.loadUserAttempt(uid)) || {}
+          ? async (uid) => (await mod.loadUserAttempt(uid, "snapshot")) || {}
           : async () => ({}))
     };
   } catch {
@@ -1010,7 +1010,8 @@ async function initApp() {
         try {
           pdfs = await updatePdfRange(pdfs, id, nextRange, {
             onProgress: (progress) => {
-              if (progressText) progressText.textContent = progress.stage === "ocr"
+              if (!progressText) return;
+              progressText.textContent = progress.stage === "ocr"
                 ? "OCR: पेज " + progress.current + "/" + progress.total + " पढ़े जा रहे हैं…"
                 : "PDF: पेज " + progress.current + "/" + progress.total + " पढ़े जा रहे हैं…";
             }
@@ -1464,9 +1465,7 @@ async function initApp() {
     setTimeout(() => byokSheet?.classList.remove("open"), 500);
   });
   clearKeyBtn?.addEventListener("click", () => {
-    try {
-      cache.setByokKey("");
-    } catch {}
+    try { cache.setByokKey(""); } catch {}
     try {
       localStorage.removeItem("pariksha_byok_key_v1");
       localStorage.removeItem("pariksha_gemini_key_v1");
