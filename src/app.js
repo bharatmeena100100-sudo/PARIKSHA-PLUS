@@ -740,6 +740,7 @@ async function initApp() {
               <strong>${escapeHtml(p.name)} (${escapeHtml(p.pages)}p)</strong><br />
               <span class="badge-teal pdf-range-btn">${escapeHtml(p.range)}</span>
               <small class="mode-sub" style="display:block;margin-top:4px">${escapeHtml(status)}</small>
+              ${p.diagnostics?.ocrFailedPages?.length ? `<small class="mode-sub" style="display:block;margin-top:3px;color:#b7791f">OCR जाँच बाकी: पेज ${escapeHtml(p.diagnostics.ocrFailedPages.join(", "))}</small>` : ""}
               ${(p.chapters || []).length > 1 ? `<div class="chapter-picker" style="margin-top:8px"><small class="mode-sub">अध्याय चुनें (कुछ नहीं चुनेंगे तो पूरी PDF से प्रश्न बनेंगे)</small>${p.chapters.map(ch => { const key = String(p.id) + ":" + String(ch.id); return `<label style="display:flex;gap:7px;align-items:flex-start;margin-top:6px;font-size:13px"><input type="checkbox" class="chapter-select" data-chapter-id="${escapeHtml(key)}" ${selectedChapterIds.includes(key) ? "checked" : ""}><span>${escapeHtml(ch.title)} <small class="mode-sub">(पेज ${escapeHtml(ch.startPage)}–${escapeHtml(ch.endPage)})</small></span></label>`; }).join("")}</div>` : ""}
             </div>
             <span class="pdf-remove-btn" style="cursor:pointer;padding:4px 8px">✕</span>
