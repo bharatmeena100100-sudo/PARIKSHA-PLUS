@@ -6,7 +6,8 @@ const STORAGE_KEYS = {
   lang: "pariksha_lang_v1",
   theme: "pariksha_theme_v1",
   exam: "pariksha_exam_v1",
-  byokKey: "pariksha_byok_key_v1"
+  byokKey: "pariksha_gemini_api_key_v1",
+  oldByokKey: "pariksha_byok_key_v1"
 };
 
 const UID_KEY = "pariksha_v2_uid";
@@ -19,9 +20,9 @@ function currentScope() {
   }
 }
 
-function scopedByokKey() {
+function scopedByokKey(base = STORAGE_KEYS.byokKey) {
   const scope = currentScope();
-  return scope === "guest" ? STORAGE_KEYS.byokKey : `${STORAGE_KEYS.byokKey}__${scope}`;
+  return scope === "guest" ? base : `${base}__${scope}`;
 }
 
 function safeReadJson(key, fallback) {
@@ -125,9 +126,15 @@ export function setExam(exam) {
 }
 
 export function getByokKey() {
-  const scoped = safeReadString(scopedByokKey(), "");
-  if (scoped) return scoped;
-  return currentScope() === "guest" ? safeReadString(STORAGE_KEYS.byokKey, "") : "";
+  const saved = safeReadString(scopedByokKey(), "");
+  if (saved) return saved;
+  // One-time move from the old name; the old entry is removed only after the new one is written.
+  const oldName = scopedByokKey(STORAGE_KEYS.oldByokKey);
+  const old = safeReadString(oldName, "");
+  if (old && safeWriteString(scopedByokKey(), old)) {
+    try { localStorage.removeItem(oldName); } catch {}
+  }
+  return old;
 }
 
 export function setByokKey(key) {
@@ -136,6 +143,7 @@ export function setByokKey(key) {
   if (!clean) {
     try {
       localStorage.removeItem(targetKey);
+      localStorage.removeItem(scopedByokKey(STORAGE_KEYS.oldByokKey));
     } catch {
       // ignore
     }
