@@ -191,35 +191,43 @@ function cleanHeading(line) {
 }
 
 // Prefer PDF bookmarks/outline when available.
-async function detectOutlineChapters(doc) {
+export async function detectOutlineChapters(doc, signal) {
+  const cancelled = () => signal?.aborted;
   try {
+    if (cancelled()) throw new Error("PDF extraction cancelled");
     const outline = await doc.getOutline();
+    if (cancelled()) throw new Error("PDF extraction cancelled");
     if (!Array.isArray(outline) || !outline.length) return [];
 
     // Only top-level bookmarks define chapters. Nested bookmarks are usually
     // subtopics/sections and would otherwise fragment one chapter into many.
     const found = [];
     for (const item of outline) {
+      if (cancelled()) throw new Error("PDF extraction cancelled");
       if (!item?.title || !item.dest) continue;
       try {
         const destination =
           typeof item.dest === "string"
             ? await doc.getDestination(item.dest)
             : item.dest;
+        if (cancelled()) throw new Error("PDF extraction cancelled");
 
         if (!destination?.[0]) continue;
         const pageIndex = await doc.getPageIndex(destination[0]);
+        if (cancelled()) throw new Error("PDF extraction cancelled");
         const title = cleanHeading(item.title);
         if (title && pageIndex >= 0 && pageIndex < doc.numPages) {
           found.push({ title, startPage: pageIndex + 1 });
         }
-      } catch {
+      } catch (error) {
+        if (cancelled()) throw new Error("PDF extraction cancelled");
         // Ignore invalid bookmark destinations.
       }
     }
 
     return found.sort((a, b) => a.startPage - b.startPage);
-  } catch {
+  } catch (error) {
+    if (cancelled()) throw new Error("PDF extraction cancelled");
     return [];
   }
 }
@@ -881,7 +889,7 @@ export async function extractPdfPagesText(
       }
     }
     if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
-    const outlineChapters = await detectOutlineChapters(doc);
+    const outlineChapters = await detectOutlineChapters(doc, options.signal);
     if (options.signal?.aborted) throw new Error("PDF extraction cancelled");
     // One canonical text representation per physical page. OCR replaces
     // weak native text instead of creating duplicate page records that can
