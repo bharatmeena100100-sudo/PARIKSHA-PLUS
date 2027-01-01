@@ -149,6 +149,7 @@ export function buildAttemptAnalytics(session) {
   let wrong = 0;
   let unattempted = 0;
   let score = 0;
+  let maxScore = 0;
   let penaltyApplied = 0;
   const mistakeIds = [];
   const flaggedQuestions = [];
@@ -165,6 +166,7 @@ export function buildAttemptAnalytics(session) {
       correct: questionCorrect > 0 && questionCorrect <= 100 ? questionCorrect : marking.correct,
       wrong: questionWrong <= 0 && questionWrong >= -100 ? questionWrong : marking.wrong
     };
+    maxScore += qMarking.correct;
     const topic = q.topic || q.section || "General";
     const timeSpentSec = Math.max(
       Number(session?.questionTimes?.[q.id] || 0),
@@ -216,6 +218,7 @@ export function buildAttemptAnalytics(session) {
 
   return {
     totalQuestions,
+    maxScore: Math.round(maxScore * 100) / 100,
     score: Math.round(score * 100) / 100,
     accuracy,
     correct,
