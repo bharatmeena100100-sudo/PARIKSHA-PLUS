@@ -55,28 +55,40 @@ const DEFAULT_BLUEPRINTS = {
 
 const registry = new Map(Object.entries(DEFAULT_BLUEPRINTS));
 
+function finiteNumber(value, fallback) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+function nonNegativePenalty(value, fallback) {
+  return Math.min(0, finiteNumber(value, fallback));
+}
+
 function normalizeBlueprint(examName, raw = {}) {
   const name = String(examName || raw.exam || "RRB JE CBT-2").trim() || "RRB JE CBT-2";
   const base = DEFAULT_BLUEPRINTS[name] || DEFAULT_BLUEPRINTS["RRB JE CBT-2"];
+  const correct = finiteNumber(raw.marking?.correct, base.marking.correct);
+  const wrong = finiteNumber(raw.marking?.wrong, base.marking.wrong);
   const marking = {
-    correct: Number(raw.marking?.correct ?? base.marking.correct),
-    wrong: Number(raw.marking?.wrong ?? base.marking.wrong)
+    correct: correct > 0 ? Math.min(100, correct) : base.marking.correct,
+    wrong: wrong <= 0 ? Math.max(-100, wrong) : base.marking.wrong
   };
   const mixRaw = raw.difficultyMix || base.difficultyMix;
+  const mixValue = (key, fallback) => Math.max(0, Math.min(100, finiteNumber(mixRaw?.[key], fallback)));
   return {
     id: name,
     exam: name,
     verified: Boolean(raw.verified ?? DEFAULT_BLUEPRINTS[name]?.verified ?? false),
-    durationSec: Math.max(15 * 60, Number(raw.durationSec ?? base.durationSec) || base.durationSec),
+    durationSec: Math.max(15 * 60, Math.min(12 * 60 * 60, finiteNumber(raw.durationSec, base.durationSec))),
     marking,
-    unattemptedPenalty: Number(raw.unattemptedPenalty ?? base.unattemptedPenalty ?? 0),
-    skipPenalty: Number(raw.skipPenalty ?? base.skipPenalty ?? 0),
+    unattemptedPenalty: nonNegativePenalty(raw.unattemptedPenalty, base.unattemptedPenalty ?? 0),
+    skipPenalty: nonNegativePenalty(raw.skipPenalty, base.skipPenalty ?? 0),
     notAttemptedOption: Boolean(raw.notAttemptedOption ?? base.notAttemptedOption ?? false),
-    slowThresholdSec: Math.max(30, Number(raw.slowThresholdSec ?? base.slowThresholdSec) || 90),
+    slowThresholdSec: Math.max(30, Math.min(3600, finiteNumber(raw.slowThresholdSec, base.slowThresholdSec || 90))),
     difficultyMix: {
-      easy: Number(mixRaw?.easy ?? 25),
-      moderate: Number(mixRaw?.moderate ?? 50),
-      tricky: Number(mixRaw?.tricky ?? 25)
+      easy: mixValue("easy", 25),
+      moderate: mixValue("moderate", 50),
+      tricky: mixValue("tricky", 25)
     },
     sections: Array.isArray(raw.sections) && raw.sections.length ? raw.sections : base.sections
   };
