@@ -1,14 +1,15 @@
 const STORAGE_KEY = "pariksha_otp_endpoint_v1";
+const DEFAULT_OTP_ENDPOINT = "https://script.google.com/macros/s/AKfycbx06HD5_mxKS7idApoN-0Mx70ykIdKN-nLnroWtMQUYLgNU6eLNEo7kTFKZFPQRJoEBxQ/exec";
 
 export function getOtpEndpoint() {
   if (typeof window !== "undefined" && window.__PARIKSHA_OTP_ENDPOINT__) {
     return String(window.__PARIKSHA_OTP_ENDPOINT__).trim();
   }
   try {
-    return String(localStorage.getItem(STORAGE_KEY) || "").trim();
-  } catch (_) {
-    return "";
-  }
+    const saved = String(localStorage.getItem(STORAGE_KEY) || "").trim();
+    if (saved) return saved;
+  } catch (_) {}
+  return DEFAULT_OTP_ENDPOINT;
 }
 
 export function setOtpEndpoint(url) {
