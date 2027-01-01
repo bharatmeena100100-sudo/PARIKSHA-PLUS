@@ -339,6 +339,22 @@ test("session scoring safely handles invalid marks and skipped answers", () => {
   assert.equal(result.penaltyApplied, 0.58);
 });
 
+test("attempt analytics revalidates tampered positive penalties", () => {
+  const questions = [
+    { id: "q1", topic: "A", answer: "A", options: [{ key: "A" }, { key: "B" }] },
+    { id: "q2", topic: "A", answer: "A", options: [{ key: "A" }, { key: "B" }] },
+    { id: "q3", topic: "B", answer: "A", options: [{ key: "A" }, { key: "E" }] }
+  ];
+  const base = createTestSession(questions, {}, { skipKey: "E" });
+  const answered = selectOption(selectOption(selectOption(base, "q1", "A"), "q2", "B"), "q3", "E");
+  const result = buildAttemptAnalytics({
+    ...answered,
+    marking: { correct: 1, wrong: 0.5, unattempted: 2, skipped: 0.25 }
+  });
+  assert.equal(result.score, 0.67);
+  assert.equal(result.penaltyApplied, 0.33);
+});
+
 test("answer selection ignores keys not present in the question", () => {
   const session = createTestSession([{
     id: "q1", answer: "A", options: [{ key: "A" }, { key: "B" }]
