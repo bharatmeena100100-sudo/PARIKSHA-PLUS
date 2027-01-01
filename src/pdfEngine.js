@@ -101,7 +101,7 @@ function isFrontMatter({ page, lines }) {
   // Do not infer a contents page merely because many factual/data lines
   // end in numbers. Require repeated dotted leaders, a strong TOC signal.
   const tocRows = lines.filter((line) =>
-    /(?:\.{2,}|…{2,})\s*[०-९\d]{1,4}\s*$/.test(line)
+    /(?:\.{2,}|…{2,}|\s\|\s*)[०-९\d]{1,4}\s*$/.test(line)
   ).length;
 
   return lines.length >= 8 && tocRows >= 3 && tocRows / lines.length >= 0.3;
@@ -153,7 +153,7 @@ export function cleanPages(raw) {
         .filter(
           (line) =>
             !/^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i.test(line) &&
-            !/\.{4,}\s*\d+$/.test(line)
+            !/(?:\.{4,}|…{2,}|\s\|\s*)\s*[०-९\d]{1,4}$/.test(line)
         )
         .join(" ")
         .replace(CONTACT, "")
