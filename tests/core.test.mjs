@@ -131,6 +131,24 @@ test("reviewed source matching normalizes Unicode composition in Hindi evidence"
   assert.equal(result[0].note_ref.pdf_id, "pdf_unicode");
 });
 
+test("reviewed source matching collapses repeated whitespace in PDF evidence", () => {
+  const reviewed = [{
+    question: "राजस्थान की प्रमुख नदी कौन-सी है?",
+    options: ["चंबल", "बनास", "लूणी", "माही"],
+    answer: "A",
+    sourcePage: "7",
+    snippet: "राजस्थान की प्रमुख नदी चंबल है और इसका प्रवाह दक्षिण-पूर्व दिशा में है।"
+  }];
+  const sources = [{
+    pdfId: "pdf_spacing",
+    page: 7,
+    text: "राजस्थान   की प्रमुख नदी चंबल है और इसका प्रवाह दक्षिण-पूर्व दिशा में है।"
+  }];
+  const result = validateReviewedPayload(reviewed, sources, "RAS");
+  assert.equal(result.length, 1);
+  assert.equal(result[0].note_ref.pdf_id, "pdf_spacing");
+});
+
 test("reviewed source matching rejects duplicate records even with the same PDF ID", () => {
   const evidence = "राजस्थान की प्रमुख नदी चंबल है और इसका प्रवाह दक्षिण-पूर्व दिशा में है।";
   const reviewed = [{
