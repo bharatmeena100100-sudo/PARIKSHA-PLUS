@@ -313,7 +313,7 @@ test("OCR routing quality is based on cleaned text, not removed repeated headers
     page: index + 1,
     lines: [
       "Springboard Academy Rajasthan Geography",
-      "राजस्थान की भौतिक संरचना और जलवायु का विस्तृत अध्ययन तथा महत्वपूर्ण तथ्य"
+      "राजस्थान की भौतिक संरचना और जलवायु का विस्तृत अध्ययन तथा महत्वपूर्ण तथ्य पृष्ठ " + (index + 1)
     ]
   }));
   const cleaned = cleanPages(raw);
