@@ -344,6 +344,13 @@ export function getQuestionLanguagePolicy(examLang) {
   })[normalizeExamLanguage(examLang)];
 }
 
+export function questionReviewPrompt(examLang, questions) {
+  return [
+    "Review these exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Preserve the requested language exactly: " + getQuestionLanguageInstruction(examLang) + ". " + getQuestionLanguagePolicy(examLang) + " Do not translate Hindi to another Indian language or switch to an unrelated script. Return only a JSON array in the same schema.",
+    JSON.stringify(questions)
+  ].join("\n\n");
+}
+
 export function questionPrompt({ examName, mode, examLang, count, context }) {
   const language = getQuestionLanguageInstruction(examLang);
   return [
@@ -412,10 +419,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     for (let offset = 0; offset < unique.length; offset += 35) {
       if (typeof onProgress === "function") onProgress({ stage: "quality-review", current: Math.floor(offset / 35) + 1, total: Math.ceil(unique.length / 35) });
       const slice = unique.slice(offset, offset + 35);
-      const qaPrompt = [
-        "Review these exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Preserve the requested language exactly: " + getQuestionLanguageInstruction(examLang) + ". Do not translate Hindi to another Indian language or switch to an unrelated script. Return only a JSON array in the same schema.",
-        JSON.stringify(slice)
-      ].join("\n\n");
+      const qaPrompt = questionReviewPrompt(examLang, slice);
       const qa = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.05 });
       if (!qa.ok) { qaCompleted = false; break; }
       try {
