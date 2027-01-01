@@ -25,7 +25,6 @@ function formatMultilineHtml(value) {
   return escapeHtml(value ?? "").replace(/\r?\n/g, "<br />");
 }
 
-// "हिंदी / English" -> two stacked blocks. Only a Hindi | English boundary splits, so m/s, 1/3 stay intact.
 function splitBilingual(value) {
   const text = String(value ?? "");
   const separator = /\s+\/\s+|(?<=[\u0900-\u097f)?।])\/(?=\s*[A-Z])/g;
@@ -93,6 +92,23 @@ function computeDurationSec({ exam, mode, packSize, questionCount }) {
   return computeExamCountdown({ exam, packSize, questionCount });
 }
 
+function formatAuthError(err) {
+  const code = err?.code || "";
+  if (code === "auth/email-already-in-use") {
+    return "यह ईमेल पहले से रजिस्टर्ड है। कृपया Login टैब से लॉगिन करें।";
+  }
+  if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+    return "ईमेल या पासवर्ड गलत है। Forgot Password का उपयोग करें।";
+  }
+  if (code === "auth/user-not-found") {
+    return "इस ईमेल से कोई अकाउंट नहीं मिला। पहले Sign Up (OTP) करें।";
+  }
+  if (code === "auth/too-many-requests") {
+    return "बहुत ज़्यादा प्रयास हो गए हैं। कृपया कुछ देर बाद कोशिश करें।";
+  }
+  return err?.message || "प्रमाणीकरण में समस्या आई है।";
+}
+
 async function loadFirebaseSafe() {
   try {
     const mod = await import("./firebaseSync.js");
@@ -102,6 +118,7 @@ async function loadFirebaseSafe() {
       loginEmail: mod.loginEmail || mod.signInEmail || null,
       signupEmail: mod.signupEmail || mod.signUpEmail || null,
       logoutUser: mod.logoutUser || null,
+      resetPasswordEmail: mod.resetPasswordEmail || null,
       pushCloudSnapshot:
         mod.pushCloudSnapshot ||
         (typeof mod.saveUserAttempt === "function"
@@ -286,6 +303,56 @@ async function initApp() {
     if (gateStatusText) gateStatusText.textContent = msg || "";
   }
 
+  function ensureAlreadyLoggedInBanner(container, user) {
+    if (!container) return;
+    let banner = container.querySelector("[data-already-loggedin-banner]");
+    if (!user) {
+      banner?.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.dataset.alreadyLoggedInBanner = "1";
+      banner.className = "mode-card";
+      banner.style.cssText = "display:block;margin-bottom:12px;cursor:default";
+      banner.innerHTML = `
+        <p class="mode-title">आप पहले से लॉगिन हैं</p>
+        <p class="mode-sub" data-loggedin-email style="margin-top:4px"></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button type="button" class="pill-btn" data-continue-session>Continue</button>
+          <button type="button" class="pill-btn" data-logout-session>Logout</button>
+        </div>
+      `;
+      banner.querySelector("[data-continue-session]")?.addEventListener("click", () => {
+        authSheet?.classList.remove("open");
+        syncGateVisibility();
+      });
+      banner.querySelector("[data-logout-session]")?.addEventListener("click", async () => {
+        if (fb?.logoutUser) await fb.logoutUser();
+        cache.set("pariksha_guest_mode", false);
+        updateAuthUi(null);
+        authSheet?.classList.remove("open");
+      });
+      container.prepend(banner);
+    }
+    const emailEl = banner.querySelector("[data-loggedin-email]");
+    if (emailEl) emailEl.textContent = user.email || user.uid || "";
+  }
+
+  function switchToGateLogin(email = "", message = "") {
+    const gateTabSignup = document.getElementById("gateTabSignup");
+    const gateTabLogin = document.getElementById("gateTabLogin");
+    const gateSignupBox = document.getElementById("gateSignupBox");
+    const gateLoginBox = document.getElementById("gateLoginBox");
+    gateTabLogin?.classList.add("active");
+    gateTabSignup?.classList.remove("active");
+    gateLoginBox?.classList.remove("hidden");
+    gateSignupBox?.classList.add("hidden");
+    const loginEmailInput = document.getElementById("gateLoginEmailInput");
+    if (loginEmailInput && email) loginEmailInput.value = email;
+    if (message) setGateStatus(message);
+  }
+
   function syncGateVisibility() {
     if (!entryGate) return;
     const shouldShowGate = !currentUser && !isGuestSession();
@@ -318,6 +385,8 @@ async function initApp() {
     if (openAuthBtn) {
       openAuthBtn.textContent = currentUser ? "Account Settings" : "Create Account / Login";
     }
+    ensureAlreadyLoggedInBanner(entryGate?.querySelector(".sheet-card, .modal-card") || entryGate, currentUser);
+    ensureAlreadyLoggedInBanner(authSheet?.querySelector(".sheet-card, .modal-card") || authSheet, currentUser);
     syncGateVisibility();
   }
 
@@ -352,11 +421,7 @@ async function initApp() {
   });
 
   gateTabLogin?.addEventListener("click", () => {
-    gateTabLogin.classList.add("active");
-    gateTabSignup?.classList.remove("active");
-    gateLoginBox?.classList.remove("hidden");
-    gateSignupBox?.classList.add("hidden");
-    setGateStatus("");
+    switchToGateLogin("", "");
   });
 
   document.getElementById("guestEntryBtn")?.addEventListener("click", () => {
@@ -373,7 +438,7 @@ async function initApp() {
       otpVerificationToken = "";
       setGateStatus(`OTP ${email} पर भेज दिया गया है।`);
     } catch (err) {
-      setGateStatus(err?.message || "OTP भेजने में समस्या आई।");
+      setGateStatus(formatAuthError(err) || "OTP भेजने में समस्या आई।");
     }
   });
 
@@ -397,7 +462,11 @@ async function initApp() {
       await syncCloudNow();
       setGateStatus("");
     } catch (err) {
-      setGateStatus(err?.message || "Sign up पूरा नहीं हो सका।");
+      if (err?.code === "auth/email-already-in-use") {
+        switchToGateLogin(email, formatAuthError(err));
+        return;
+      }
+      setGateStatus(formatAuthError(err));
     }
   });
 
@@ -412,8 +481,34 @@ async function initApp() {
       updateAuthUi(user);
       setGateStatus("");
     } catch (err) {
-      setGateStatus(err?.message || "Login failed");
+      setGateStatus(formatAuthError(err));
     }
+  });
+
+  async function triggerPasswordReset(email, onStatus) {
+    const clean = String(email || "").trim();
+    if (!clean) {
+      onStatus("कृपया पहले अपना ईमेल दर्ज करें।");
+      return;
+    }
+    if (!fb?.resetPasswordEmail) {
+      onStatus("Password reset उपलब्ध नहीं है।");
+      return;
+    }
+    try {
+      onStatus("Password reset लिंक भेजा जा रहा है...");
+      await fb.resetPasswordEmail(clean);
+      onStatus(`पासवर्ड रीसेट लिंक ${clean} पर भेज दिया गया है (Spam फ़ोल्डर भी देखें)।`);
+    } catch (err) {
+      onStatus(formatAuthError(err));
+    }
+  }
+
+  document.getElementById("gateForgotPasswordBtn")?.addEventListener("click", async () => {
+    const email = document.getElementById("gateLoginEmailInput")?.value?.trim()
+      || document.getElementById("gateEmailInput")?.value?.trim()
+      || "";
+    await triggerPasswordReset(email, setGateStatus);
   });
 
   function buildSessionForQuestions(questions, testId = null, testPackSize = packSize) {
@@ -1589,7 +1684,10 @@ async function initApp() {
   if (cfgInput && fb?.getFirebaseConfig?.()) {
     cfgInput.value = JSON.stringify(fb.getFirebaseConfig(), null, 2);
   }
-  document.getElementById("openAuthBtn")?.addEventListener("click", () => authSheet?.classList.add("open"));
+  document.getElementById("openAuthBtn")?.addEventListener("click", () => {
+    updateAuthUi(currentUser);
+    authSheet?.classList.add("open");
+  });
   document.getElementById("closeAuthBtn")?.addEventListener("click", () => authSheet?.classList.remove("open"));
 
   document.getElementById("saveFirebaseCfgBtn")?.addEventListener("click", () => {
@@ -1620,7 +1718,7 @@ async function initApp() {
       updateAuthUi(user);
       authSheet?.classList.remove("open");
     } catch (err) {
-      window.alert(tr(err.message || "Login failed", lang));
+      window.alert(tr(formatAuthError(err), lang));
     }
   });
 
@@ -1634,8 +1732,16 @@ async function initApp() {
       await syncCloudNow();
       authSheet?.classList.remove("open");
     } catch (err) {
-      window.alert(tr(err.message || "Sign up failed", lang));
+      window.alert(tr(formatAuthError(err), lang));
     }
+  });
+
+  document.getElementById("forgotPasswordBtn")?.addEventListener("click", async () => {
+    const email = document.getElementById("authEmailInput")?.value?.trim() || "";
+    await triggerPasswordReset(email, (msg) => {
+      if (authStatusText) authStatusText.textContent = msg;
+      else window.alert(msg);
+    });
   });
 
   document.getElementById("googleLoginBtn")?.addEventListener("click", async () => {
@@ -1645,7 +1751,7 @@ async function initApp() {
       updateAuthUi(user);
       authSheet?.classList.remove("open");
     } catch (err) {
-      window.alert(tr(err.message || "Google login failed", lang));
+      window.alert(tr(formatAuthError(err), lang));
     }
   });
 
@@ -1695,7 +1801,6 @@ async function initApp() {
     updateAuthUi(null);
   }
 
-  // Expose helper in localStorage if endpoint was pre-set externally
   if (!getOtpEndpoint() && typeof window.__PARIKSHA_OTP_ENDPOINT__ === "string") {
     setOtpEndpoint(window.__PARIKSHA_OTP_ENDPOINT__);
   }
