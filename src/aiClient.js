@@ -127,10 +127,12 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
 }
 
 export function parseSourcePageNumber(value) {
-  const source = String(value ?? "").trim();
+  const source = String(value ?? "").trim().replace(/[०-९]/g, digit =>
+    String("०१२३४५६७८९".indexOf(digit))
+  );
   if (!source) return null;
   // A citation must identify one physical PDF page, not a range or a list.
-  const numbers = source.match(/\\d+/g) || [];
+  const numbers = source.match(/[0-9]+/g) || [];
   if (numbers.length !== 1) return null;
   const page = Number(numbers[0]);
   return Number.isSafeInteger(page) && page > 0 ? page : null;
@@ -147,9 +149,8 @@ function validateBatchPayload(items, batch, examName) {
   for (const raw of items) {
     const question = normalizeQuestion(raw, { exam: examName });
     if (!question) continue;
-    const match = String(question.sourcePage || "").match(/\d+/g);
-    if (!match?.length) continue;
-    const pageNumber = Number(match[match.length - 1]);
+    const pageNumber = parseSourcePageNumber(question.sourcePage);
+    if (pageNumber == null) continue;
     const snippet = String(question.snippet || "").replace(/\s+/g, " ").trim().toLowerCase();
     if (snippet.length < 12) continue;
     // Page numbers can repeat across uploaded PDFs. Never attach a citation to
@@ -176,8 +177,7 @@ export function validateReviewedPayload(items, sourcePages, examName) {
   for (const raw of items) {
     const question = normalizeQuestion(raw, { exam: examName });
     if (!question) continue;
-    const pageMatch = String(question.sourcePage || "").match(/\d+/g);
-    const pageNumber = pageMatch?.length ? Number(pageMatch[pageMatch.length - 1]) : NaN;
+    const pageNumber = parseSourcePageNumber(question.sourcePage);
     // QA models may omit note_ref even though they preserve sourcePage/snippet.
     // Only constrain by PDF ID when the model explicitly returned one.
     const explicitPdfId = String(raw?.note_ref?.pdf_id || "").trim();
