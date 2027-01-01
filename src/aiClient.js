@@ -126,6 +126,14 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
   return result;
 }
 
+function normalizeSourceEvidence(value) {
+  return String(value || "")
+    .normalize("NFC")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase();
+}
+
 export function parseSourcePageNumber(value) {
   const source = String(value ?? "").trim().replace(/[०-९]/g, digit =>
     String("०१२३४५६७८९".indexOf(digit))
@@ -156,10 +164,11 @@ function validateBatchPayload(items, batch, examName) {
     // Page numbers can repeat across uploaded PDFs. Never attach a citation to
     // an arbitrary file when the same page/snippet exists in more than one.
     const sources = candidates.filter(page => page.page === pageNumber && page.text.includes(snippet));
-    const sourcePdfIds = [...new Set(sources.map(page => page.pdfId).filter(Boolean))];
-    if (sourcePdfIds.length !== 1) continue;
+    // Require one concrete source record, not merely one distinct ID. This
+    // rejects duplicate page records and matches whose PDF identity is absent.
+    if (sources.length !== 1 || !sources[0].pdfId) continue;
     if (isDuplicateQuestion(question.question, result)) continue;
-    question.note_ref = { pdf_id: sourcePdfIds[0], page_no: question.sourcePage, snippet: question.snippet };
+    question.note_ref = { pdf_id: sources[0].pdfId, page_no: question.sourcePage, snippet: question.snippet };
     result.push(question);
   }
   return result;
