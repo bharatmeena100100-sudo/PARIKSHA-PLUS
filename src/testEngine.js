@@ -159,6 +159,12 @@ export function buildAttemptAnalytics(session) {
     const isSkippedOpt = rawPicked === skipKey && skipKey !== null;
     const picked = isSkippedOpt ? null : rawPicked;
     const isMarked = Boolean(session?.markedForReview?.[q.id]);
+    const questionCorrect = finiteNumber(q?.marking?.correct, marking.correct);
+    const questionWrong = finiteNumber(q?.marking?.wrong, marking.wrong);
+    const qMarking = {
+      correct: questionCorrect > 0 && questionCorrect <= 100 ? questionCorrect : marking.correct,
+      wrong: questionWrong <= 0 && questionWrong >= -100 ? questionWrong : marking.wrong
+    };
     const topic = q.topic || q.section || "General";
     const timeSpentSec = Math.max(
       Number(session?.questionTimes?.[q.id] || 0),
@@ -182,12 +188,12 @@ export function buildAttemptAnalytics(session) {
       correct += 1;
       tStats.attempted += 1;
       tStats.correct += 1;
-      score += finiteNumber(marking.correct, 1);
+      score += qMarking.correct;
       if (isMarked) mistakeIds.push(q.id);
     } else {
       wrong += 1;
       tStats.attempted += 1;
-      const wMark = finiteNumber(marking.wrong, -1 / 3);
+      const wMark = qMarking.wrong;
       score += wMark;
       if (wMark < 0) penaltyApplied += Math.abs(wMark);
       mistakeIds.push(q.id);
