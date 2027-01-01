@@ -9,6 +9,20 @@ import { mergeExtractedPages } from "../src/mergeEngine.js";
 
 
 
+
+test("identical chunks in separate PDFs retain both source references", () => {
+  const text = "राजस्थान की राजधानी जयपुर है और यह राज्य का प्रमुख प्रशासनिक केंद्र है।";
+  const result = mergeExtractedPages([
+    { id: "pdf_a", name: "first.pdf", extractedPages: [{ page: 4, text }] },
+    { id: "pdf_b", name: "second.pdf", extractedPages: [{ page: 9, text }] }
+  ]);
+  assert.equal(result.merged.length, 2);
+  assert.deepEqual(result.merged.map(item => [item.fileName, item.page]), [
+    ["first.pdf", 4],
+    ["second.pdf", 9]
+  ]);
+});
+
 test("note merging preserves distinct chunks written in non-Devanagari scripts", () => {
   const result = mergeExtractedPages([{
     id: "pdf_a",
