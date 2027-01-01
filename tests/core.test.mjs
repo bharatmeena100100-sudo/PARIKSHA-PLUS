@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
+import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
 import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
@@ -570,6 +570,14 @@ test("OCR replacement updates page quality and chapter structure uses one page r
   assert.deepEqual(structure.map(page => page.page), [7, 8]);
   assert.deepEqual(detectHeadingChapters(structure).map(chapter => chapter.startPage), [7, 8]);
   assert.equal(calculatePageQuality(ocrPages[0].lines.join(" ")).usable, true);
+});
+
+test("legacy Hindi font metadata routes pages to OCR", () => {
+  assert.equal(isLegacyHindiFont("Kruti Dev 010"), true);
+  assert.equal(isLegacyHindiFont("DevLys 010"), true);
+  assert.equal(isLegacyHindiFont("Chanakya"), true);
+  assert.equal(isLegacyHindiFont("Noto Sans Devanagari"), false);
+  assert.equal(isLegacyHindiFont("Arial"), false);
 });
 
 test("page quality exposes genuinely unreadable short native text for review", () => {
