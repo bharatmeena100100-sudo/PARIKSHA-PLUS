@@ -66,8 +66,10 @@ const STREET = /\b(vihar|chauraha|bypass|colony|floor|plot no|shop no|opp\.)/i;
 const PLACE = /\b(vihar|chauraha|bypass|colony|floor|nagar|road|marg|circle|near|jaipur|jodhpur|kota|sikar)\b|\b3\d{5}\b/gi;
 const BANNER = /\b(classes|coaching|academy)\b/i;
 
+// Avoid \\b after Devanagari: JavaScript word boundaries are ASCII-oriented
+// and can fail to recognize Hindi contents headings at the start of a page.
 const FRONT_HEADING =
-  /^(syllabus|index|contents|table of contents|विषय[\s-]*सूची|अनुक्रमणिका|पाठ्यक्रम)\b/i;
+  /^(?:syllabus|index|contents|table of contents|विषय[\s-]*सूची|अनुक्रमणिका|पाठ्यक्रम)(?=$|[\s:：.\-–—])/i;
 
 export function isNoiseLine(line) {
   if (line.length > 160) return false;
