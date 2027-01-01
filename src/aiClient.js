@@ -327,8 +327,13 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.2 }) {
   return { ok: false, authError: false, message: lastError };
 }
 
+export function normalizeExamLanguage(examLang) {
+  const value = String(examLang || "").trim().toLowerCase();
+  return ["en", "hi", "bi"].includes(value) ? value : "en";
+}
+
 export function getQuestionLanguageInstruction(examLang) {
-  return ({ en: "English", hi: "Hindi in Unicode Devanagari", bi: "both Hindi and English for every question, option and explanation" })[examLang] || "English";
+  return ({ en: "English", hi: "Hindi in Unicode Devanagari", bi: "both Hindi and English for every question, option and explanation" })[normalizeExamLanguage(examLang)];
 }
 
 export function getQuestionLanguagePolicy(examLang) {
@@ -336,7 +341,7 @@ export function getQuestionLanguagePolicy(examLang) {
     en: "Output English only in Latin script. Do not use Hindi or any other language or script.",
     hi: "Output Hindi only in Unicode Devanagari. Do not use English or any other Indian language or script.",
     bi: "Output only Hindi in Unicode Devanagari and English in Latin script. Every question, every option and every explanation must include both languages. Do not use any other language or script."
-  })[examLang] || "Output English only in Latin script. Do not use any other language or script.";
+  })[normalizeExamLanguage(examLang)];
 }
 
 export function questionPrompt({ examName, mode, examLang, count, context }) {
