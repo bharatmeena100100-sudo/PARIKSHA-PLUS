@@ -5,7 +5,34 @@ import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, ques
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
 import { normalizeAttemptRecord } from "../src/storage.js";
+import { mergeExtractedPages } from "../src/mergeEngine.js";
 
+
+
+test("note merging preserves distinct chunks written in non-Devanagari scripts", () => {
+  const result = mergeExtractedPages([{
+    id: "pdf_a",
+    name: "multilingual.pdf",
+    extractedPages: [{
+      page: 1,
+      text: "ગુજરાતની રાજધાની ગાંધીનગર છે અને આ પ્રથમ મહત્વપૂર્ણ માહિતી છે.\nবাংলাদেশের রাজধানী ঢাকা এবং এটি দ্বিতীয় গুরুত্বপূর্ণ তথ্য।"
+    }]
+  }]);
+  assert.equal(result.merged.length, 2);
+  assert.equal(result.duplicatesRemoved, 0);
+});
+
+test("note deduplication compares full long text instead of only the first 160 characters", () => {
+  const prefix = "राजस्थान की भौगोलिक संरचना और जलवायु के बारे में विस्तृत जानकारी ".repeat(4);
+  const result = mergeExtractedPages([{
+    id: "pdf_a",
+    extractedPages: [
+      { page: 1, text: prefix + "अंतिम तथ्य पहला है और इसमें अलग निष्कर्ष दिया गया है।" },
+      { page: 2, text: prefix + "अंतिम तथ्य दूसरा है और इसमें बिल्कुल अलग निष्कर्ष दिया गया है।" }
+    ]
+  }]);
+  assert.equal(result.merged.length, 2);
+});
 
 test("source citation page parser accepts one physical page and rejects ambiguous ranges", () => {
   assert.equal(parseSourcePageNumber("12"), 12);
