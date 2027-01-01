@@ -143,7 +143,7 @@ function validateBatchPayload(items, batch, examName) {
 }
 
 
-function validateReviewedPayload(items, sourcePages, examName) {
+export function validateReviewedPayload(items, sourcePages, examName) {
   if (!Array.isArray(items)) return [];
   const candidates = sourcePages.map(page => ({
     pdfId: String(page.pdfId || ""),
@@ -156,13 +156,17 @@ function validateReviewedPayload(items, sourcePages, examName) {
     if (!question) continue;
     const pageMatch = String(question.sourcePage || "").match(/\d+/g);
     const pageNumber = pageMatch?.length ? Number(pageMatch[pageMatch.length - 1]) : NaN;
-    const pdfId = String(question.note_ref?.pdf_id || "");
+    // QA models may omit note_ref even though they preserve sourcePage/snippet.
+    // Only constrain by PDF ID when the model explicitly returned one.
+    const explicitPdfId = String(raw?.note_ref?.pdf_id || "").trim();
     const snippet = String(question.snippet || "").replace(/\s+/g, " ").trim().toLowerCase();
     if (!Number.isFinite(pageNumber) || snippet.length < 12) continue;
-    const source = candidates.find(page =>
-      page.pdfId === pdfId && page.page === pageNumber && page.text.includes(snippet)
+    const matches = candidates.filter(page =>
+      page.page === pageNumber && page.text.includes(snippet) &&
+      (!explicitPdfId || page.pdfId === explicitPdfId)
     );
-    if (!source) continue;
+    if (matches.length !== 1) continue;
+    const source = matches[0];
     if (isDuplicateQuestion(question.question, result)) continue;
     question.note_ref = { pdf_id: source.pdfId, page_no: question.sourcePage, snippet: question.snippet };
     result.push(question);
