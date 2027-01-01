@@ -745,6 +745,33 @@ test("MCQ validation preserves explicit option keys instead of remapping shuffle
   assert.equal(result[0].answer, "A");
 });
 
+test("numeric option text is not confused with a zero-based answer index", () => {
+  const base = {
+    question: "Which numeral is the first option?",
+    options: ["1", "2", "3", "4"],
+    explanation: "The first option is the numeral one."
+  };
+  const textAnswer = validateMcqPayload([{ ...base, answer: "1" }]);
+  assert.equal(textAnswer.length, 1);
+  assert.equal(textAnswer[0].answer, "A");
+  const indexAnswer = validateMcqPayload([{ ...base, answer_index: 1 }]);
+  assert.equal(indexAnswer.length, 1);
+  assert.equal(indexAnswer[0].answer, "B");
+  assert.equal(validateMcqPayload([{ ...base, answer: "4" }])[0].answer, "D");
+});
+
+test("answer text matching is Unicode-normalized and rejects ambiguous matches", () => {
+  const base = {
+    question: "Which option is correct?",
+    options: ["Café", "Tea", "Water", "Juice"],
+    answer: "Cafe\u0301"
+  };
+  assert.equal(validateMcqPayload([base]).length, 1);
+  assert.equal(validateMcqPayload([{
+    ...base, options: ["Same", "Same", "Other", "Last"], answer: "Same"
+  }]).length, 0);
+});
+
 test("numeric answer indexes follow shuffled option positions and preserve their keys", () => {
   const result = validateMcqPayload([{
     question: "क्रम बदले हुए विकल्पों में सही उत्तर कौन-सा है?",
