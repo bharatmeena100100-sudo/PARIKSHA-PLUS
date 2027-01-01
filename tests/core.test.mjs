@@ -479,6 +479,9 @@ test("MCQ validation enforces the selected language in every question option and
   assert.equal(validateMcqPayload([hindi], { examLang: "hi" }).length, 1);
   assert.equal(validateMcqPayload([{ ...hindi, explanation: "New Delhi is the capital." }], { examLang: "hi" }).length, 0);
   assert.equal(validateMcqPayload([bilingual], { examLang: "bi" }).length, 1);
+  assert.equal(validateMcqPayload([{ ...english, explanation: "" }], { examLang: "en" })[0].explanation, "Explanation based on the supplied study material.");
+  assert.equal(validateMcqPayload([{ ...hindi, explanation: "" }], { examLang: "hi" })[0].explanation, "दिए गए अध्ययन स्रोत के आधार पर स्पष्टीकरण।");
+  assert.match(validateMcqPayload([{ ...bilingual, explanation: "" }], { examLang: "bi" })[0].explanation, /Explanation.*स्पष्टीकरण/);
   assert.equal(validateMcqPayload([{ ...bilingual, options: bilingual.options.map((value, i) => i === 0 ? "जयपुर" : value) }], { examLang: "bi" }).length, 0);
 });
 
