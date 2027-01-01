@@ -160,6 +160,29 @@ test("Hindi words that merely begin with a contents keyword are not front matter
   assert.deepEqual([...getExcludedFrontMatterPageNumbers(pages)], []);
 });
 
+test("early numbered factual pages are not discarded as front matter", () => {
+  const pages = [
+    {
+      page: 1,
+      lines: [
+        "राजस्थान का क्षेत्रफल 342239 वर्ग किलोमीटर है",
+        "अरावली की लंबाई लगभग 692 किलोमीटर है",
+        "राज्य में जिलों की संख्या 33 से संबंधित ऐतिहासिक संदर्भ",
+        "औसत वर्षा का आँकड़ा 575 मिलीमीटर है",
+        "मरुस्थलीय क्षेत्र का विस्तार पश्चिमी भाग में अधिक है",
+        "राज्य की सीमा की लंबाई लगभग 1070 किलोमीटर है",
+        "राजस्थान का अक्षांशीय विस्तार 23 से 30 डिग्री तक है",
+        "राज्य का देशांतर विस्तार 69 से 78 डिग्री तक है"
+      ]
+    },
+    {
+      page: 2,
+      lines: ["राजस्थान की भौतिक संरचना का विस्तृत अध्ययन और महत्वपूर्ण तथ्य"]
+    }
+  ];
+  assert.deepEqual([...getExcludedFrontMatterPageNumbers(pages)], []);
+});
+
 test("front matter pages are excluded from OCR only when body pages exist", () => {
   const pages = [
     { page: 1, lines: ["Contents", "Chapter One ........ 4", "Chapter Two ........ 8"] },
