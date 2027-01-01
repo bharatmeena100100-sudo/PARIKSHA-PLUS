@@ -754,6 +754,7 @@ async function initApp() {
 
   function renderPdfList() {
     if (!pdfBox) return;
+    pdfBox.setAttribute("aria-busy", String(pdfOperationInProgress));
     const label = I18N[lang]?.yourPdfs || "Your PDFs";
     const addLabel = I18N[lang]?.addPdf || "+ Add PDF";
     const itemsHtml = pdfs
@@ -767,7 +768,7 @@ async function initApp() {
               <span class="badge-teal pdf-range-btn" ${pdfOperationInProgress ? 'aria-disabled="true" style="pointer-events:none;opacity:.6"' : ""}>${escapeHtml(p.range)}</span>
               <small class="mode-sub" style="display:block;margin-top:4px">${escapeHtml(status)}</small>
               ${p.diagnostics?.ocrFailedPages?.length ? `<small class="mode-sub" style="display:block;margin-top:3px;color:#b7791f">OCR जाँच बाकी: पेज ${escapeHtml(p.diagnostics.ocrFailedPages.join(", "))}</small>` : ""}
-              ${(p.chapters || []).length > 1 ? `<div class="chapter-picker" style="margin-top:8px"><small class="mode-sub">अध्याय चुनें (कुछ नहीं चुनेंगे तो पूरी PDF से प्रश्न बनेंगे)</small>${p.chapters.map(ch => { const key = String(p.id) + ":" + String(ch.id); return `<label style="display:flex;gap:7px;align-items:flex-start;margin-top:6px;font-size:13px"><input type="checkbox" class="chapter-select" data-chapter-id="${escapeHtml(key)}" ${selectedChapterIds.includes(key) ? "checked" : ""}><span>${escapeHtml(ch.title)} <small class="mode-sub">(पेज ${escapeHtml(ch.startPage)}–${escapeHtml(ch.endPage)})</small></span></label>`; }).join("")}</div>` : ""}
+              ${(p.chapters || []).length > 1 ? `<div class="chapter-picker" style="margin-top:8px"><small class="mode-sub">अध्याय चुनें (कुछ नहीं चुनेंगे तो पूरी PDF से प्रश्न बनेंगे)</small>${p.chapters.map(ch => { const key = String(p.id) + ":" + String(ch.id); return `<label style="display:flex;gap:7px;align-items:flex-start;margin-top:6px;font-size:13px"><input type="checkbox" class="chapter-select" data-chapter-id="${escapeHtml(key)}" ${selectedChapterIds.includes(key) ? "checked" : ""} ${pdfOperationInProgress ? "disabled" : ""}><span>${escapeHtml(ch.title)} <small class="mode-sub">(पेज ${escapeHtml(ch.startPage)}–${escapeHtml(ch.endPage)})</small></span></label>`; }).join("")}</div>` : ""}
             </div>
             <span class="pdf-remove-btn" ${pdfOperationInProgress ? 'aria-disabled="true"' : ""} style="cursor:pointer;padding:4px 8px;${pdfOperationInProgress ? "pointer-events:none;opacity:.6" : ""}">✕</span>
           </div>`;
@@ -852,6 +853,7 @@ async function initApp() {
         const nextRange = window.prompt("Page range (e.g. Pages 1–20):", cur?.range || "");
         if (!nextRange || pdfOperationInProgress) return;
         pdfOperationInProgress = true;
+        renderPdfList();
         const progressText = document.getElementById("pdfProgressText");
         if (progressText) progressText.textContent = "PDF पेज दोबारा पढ़े जा रहे हैं…";
         try {
