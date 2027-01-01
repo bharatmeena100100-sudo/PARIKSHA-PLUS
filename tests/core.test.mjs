@@ -4,7 +4,7 @@ import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHe
 import { validateMcqPayload, validateReviewedPayload, preservesAnswerMapping, retainOriginalReviewedQuestions, buildCoverageBatches, questionPrompt, questionReviewPrompt, normalizeExamLanguage, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion, formatSlowThreshold } from "../src/testEngine.js";
-import { normalizeAttemptRecord } from "../src/storage.js";
+import { normalizeAttemptRecord, isValid, filterValidRecords } from "../src/storage.js";
 import { mergeExtractedPages } from "../src/mergeEngine.js";
 
 
@@ -984,6 +984,21 @@ test("attempt analytics revalidates tampered positive penalties", () => {
   });
   assert.equal(result.score, 0.67);
   assert.equal(result.penaltyApplied, 0.33);
+});
+
+test("backup record filtering rejects malformed records before merging into memory", () => {
+  const attempts = [
+    { id: "valid", score: 2 },
+    { id: "bad-score", score: "2" },
+    { id: "missing-score" },
+    null,
+    "not-a-record"
+  ];
+  assert.deepEqual(filterValidRecords("attempts", attempts), [{ id: "valid", score: 2 }]);
+  assert.deepEqual(filterValidRecords("unknown-store", attempts), []);
+  assert.deepEqual(filterValidRecords("attempts", null), []);
+  assert.equal(isValid("tests", { id: "test-1" }), true);
+  assert.equal(isValid("mistakes", { id: "mistake-1", question: "Q" }), true);
 });
 
 test("saved attempt normalization retains max score and rejects non-finite analytics", () => {
