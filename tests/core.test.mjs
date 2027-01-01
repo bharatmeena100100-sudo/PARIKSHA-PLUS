@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHeadingChapters, detectTocChapters, detectOutlineChapters, finalizeChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
-import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
+import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
 import { normalizeAttemptRecord } from "../src/storage.js";
@@ -367,6 +367,11 @@ test("question prompts enforce English Hindi and bilingual output modes", () => 
   assert.match(questionPrompt({ ...common, examLang: "en" }), /Write in English\./);
   assert.match(questionPrompt({ ...common, examLang: "hi" }), /Write in Hindi in Unicode Devanagari\./);
   assert.match(questionPrompt({ ...common, examLang: "bi" }), /Write in both Hindi and English for every question, option and explanation\./);
+  assert.match(questionPrompt({ ...common, examLang: "en" }), /English only in Latin script/);
+  assert.match(questionPrompt({ ...common, examLang: "hi" }), /Hindi only in Unicode Devanagari/);
+  assert.match(questionPrompt({ ...common, examLang: "bi" }), /Do not use any other language or script/);
+  assert.match(getQuestionLanguagePolicy("hi"), /Do not use English or any other Indian language or script/);
+  assert.match(getQuestionLanguagePolicy("bi"), /Every question, every option and every explanation must include both languages/);
 });
 
 test("strict and PYQ-pattern modes receive distinct grounded instructions", () => {
