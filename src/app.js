@@ -79,6 +79,10 @@ async function loadFirebaseSafe() {
 
 function buildQuestionReview(session, thresholdSec = 90) {
   const skipKey = session?.skipKey || null;
+  const safeTime = (value) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.max(0, number) : 0;
+  };
   return (session?.questions || []).map((q, idx) => {
     const rawPicked = session.answers?.[q.id] || null;
     const picked = rawPicked === skipKey ? null : rawPicked;
@@ -86,8 +90,8 @@ function buildQuestionReview(session, thresholdSec = 90) {
     const isSkipped = !picked;
     const isWrong = Boolean(picked && picked !== q.answer);
     const timeSpentSec = Math.max(
-      Number(session.questionTimes?.[q.id] || 0),
-      session.questions[session.index]?.id === q.id ? Number(session.questionSec || 0) : 0
+      safeTime(session.questionTimes?.[q.id]),
+      session.questions[session.index]?.id === q.id ? safeTime(session.questionSec) : 0
     );
     const status = isWrong ? "wrong" : isSkipped ? "skipped" : "correct";
     const reasons = [];
@@ -108,6 +112,10 @@ function buildQuestionReview(session, thresholdSec = 90) {
       isMarked,
       reasons,
       timeSpentSec,
+      marks: {
+        correct: safeTime(q.marking?.correct) || safeTime(session.marking?.correct) || 1,
+        wrong: -Math.abs(safeTime(q.marking?.wrong) || Math.abs(safeTime(session.marking?.wrong)) || (1 / 3))
+      },
       explanation: q.explanation || "",
       sourcePage: q.sourcePage || q.note_ref?.page_no || "",
       snippet
