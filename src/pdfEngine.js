@@ -325,7 +325,7 @@ export function detectTocChapters(rawPages, totalPages) {
         const hasChapterPrefix = /^(?:chapter|unit|lesson|module|अध्याय|इकाई|पाठ|खंड|भाग|प्रकरण)(?:\s|[-.:]|$)/i.test(heading);
         // OCR or editorial numbering may add a chapter prefix before the
         // TOC title. Allow token overlap only on an explicit heading line.
-        return startsWithTitle ? 1 : hasChapterPrefix ? overlap : 0;
+        return startsWithTitle || (hasChapterPrefix && heading.includes(entry.key)) ? 1 : 0;
       });
       const score = Math.max(0, ...scores);
       if (score >= 0.6 && (!best || score > best.score)) {
