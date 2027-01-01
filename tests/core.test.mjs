@@ -515,6 +515,26 @@ test("clear multi-cell PDF table rows preserve cell boundaries", () => {
   assert.deepEqual(result.lines, ["जिला | क्षेत्रफल | जनसंख्या"]);
 });
 
+test("aligned two-column PDF table rows preserve cell boundaries", () => {
+  const items = [
+    { text: "राजस्थान", x: 40, y: 700, width: 55, height: 10, streamOrder: 0 },
+    { text: "जयपुर", x: 260, y: 700, width: 40, height: 10, streamOrder: 1 },
+    { text: "मध्यप्रदेश", x: 40, y: 680, width: 65, height: 10, streamOrder: 2 },
+    { text: "भोपाल", x: 260, y: 680, width: 38, height: 10, streamOrder: 3 }
+  ];
+  const result = orderPdfTextItems(items, 600);
+  assert.deepEqual(result.lines, ["राजस्थान | जयपुर", "मध्यप्रदेश | भोपाल"]);
+});
+
+test("a single two-fragment prose line is not mistaken for a table row", () => {
+  const items = [
+    { text: "राजस्थान की राजधानी", x: 40, y: 700, width: 120, height: 10, streamOrder: 0 },
+    { text: "जयपुर है", x: 260, y: 700, width: 55, height: 10, streamOrder: 1 }
+  ];
+  const result = orderPdfTextItems(items, 600);
+  assert.deepEqual(result.lines, ["राजस्थान की राजधानी जयपुर है"]);
+});
+
 test("normal PDF sentence fragments are not mistaken for table cells", () => {
   const items = [
     { text: "राजस्थान", x: 40, y: 700, width: 48, height: 10, streamOrder: 0 },
