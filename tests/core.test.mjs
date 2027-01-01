@@ -339,6 +339,46 @@ test("session scoring safely handles invalid marks and skipped answers", () => {
   assert.equal(result.penaltyApplied, 0.58);
 });
 
+test("validated question-specific marks override global scoring without changing answer keys", () => {
+  const validated = validateMcqPayload([
+    {
+      question: "दो अंक वाले प्रश्न का सही उत्तर कौन-सा है?",
+      options: ["पहला", "दूसरा", "तीसरा", "चौथा"],
+      answer: "A",
+      marking: { correct: 2, wrong: -2 / 3 }
+    },
+    {
+      question: "एक अंक वाले प्रश्न का सही उत्तर कौन-सा है?",
+      options: ["पहला", "दूसरा", "तीसरा", "चौथा"],
+      answer: "A",
+      marking: { correct: 1, wrong: -1 / 3 }
+    },
+    {
+      question: "अमान्य per-question marks वाला प्रश्न कौन-सा है?",
+      options: ["पहला", "दूसरा", "तीसरा", "चौथा"],
+      answer: "A",
+      marking: { correct: -2, wrong: 1 }
+    }
+  ]);
+  assert.equal(validated.length, 3);
+  assert.deepEqual(validated[0].marking, { correct: 2, wrong: -2 / 3 });
+  assert.deepEqual(validated[1].marking, { correct: 1, wrong: -1 / 3 });
+  assert.equal("marking" in validated[2], false);
+  const base = createTestSession(validated, { correct: 1, wrong: -0.25 });
+  const answered = selectOption(selectOption(base, validated[0].id || validated[0].question, "A"), validated[1].id || validated[1].question, "B");
+  // Normalized questions receive IDs in the app; assign deterministic IDs for this engine-level test.
+  const withIds = {
+    ...base,
+    questions: validated.map((question, index) => ({ ...question, id: "per-q-" + index }))
+  };
+  const session = selectOption(selectOption(withIds, "per-q-0", "A"), "per-q-1", "B");
+  const result = buildAttemptAnalytics(session);
+  assert.equal(result.score, 1.75);
+  assert.equal(result.correct, 1);
+  assert.equal(result.wrong, 1);
+  assert.equal(answered.answers[validated[0].id || validated[0].question], "A");
+});
+
 test("attempt analytics revalidates tampered positive penalties", () => {
   const questions = [
     { id: "q1", topic: "A", answer: "A", options: [{ key: "A" }, { key: "B" }] },
