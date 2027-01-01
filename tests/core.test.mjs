@@ -650,6 +650,55 @@ test("full-width headings remain between two-column text blocks", () => {
   assert.ok(headingIndex < result.lines.indexOf("R4"));
 });
 
+test("multiple full-width headings divide two-column reading into ordered sections", () => {
+  const items = [];
+  let streamOrder = 0;
+  for (const [column, x] of [["L", 40], ["R", 350]]) {
+    for (let row = 0; row < 4; row += 1) {
+      items.push({
+        text: column + (row + 1),
+        x,
+        y: 760 - row * 24,
+        width: 90,
+        height: 10,
+        streamOrder: streamOrder++
+      });
+    }
+  }
+  items.push(
+    { text: "SECTION ONE", x: 40, y: 700, width: 500, height: 12, streamOrder: streamOrder++ },
+    { text: "SECTION TWO", x: 40, y: 640, width: 500, height: 12, streamOrder: streamOrder++ }
+  );
+  for (const [column, x] of [["L", 40], ["R", 350]]) {
+    for (let row = 0; row < 3; row += 1) {
+      items.push({
+        text: column + "B" + (row + 1),
+        x,
+        y: 620 - row * 24,
+        width: 90,
+        height: 10,
+        streamOrder: streamOrder++
+      });
+    }
+  }
+  const result = orderPdfTextItems(items, 600);
+  assert.deepEqual(result.lines, [
+    "L1", "L2", "L3", "L4", "R1", "R2", "R3", "R4",
+    "SECTION ONE", "SECTION TWO",
+    "LB1", "LB2", "LB3", "RB1", "RB2", "RB3"
+  ]);
+});
+
+test("mixed Hindi-English PDF text keeps both scripts in reconstructed lines", () => {
+  const items = [
+    { text: "राजस्थान", x: 40, y: 700, width: 55, height: 10, streamOrder: 0 },
+    { text: "Geography", x: 102, y: 700, width: 65, height: 10, streamOrder: 1 },
+    { text: "RAS Pre", x: 174, y: 700, width: 48, height: 10, streamOrder: 2 }
+  ];
+  const result = orderPdfTextItems(items, 600);
+  assert.deepEqual(result.lines, ["राजस्थान Geography RAS Pre"]);
+});
+
 test("clear multi-cell PDF table rows preserve cell boundaries", () => {
   const items = [
     { text: "जिला", x: 40, y: 700, width: 45, height: 10, streamOrder: 0 },
