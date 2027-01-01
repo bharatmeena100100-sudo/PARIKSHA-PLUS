@@ -98,11 +98,13 @@ function isFrontMatter({ page, lines }) {
     return true;
   }
 
-  const numbered = lines.filter((line) =>
-    /\D\s\d{1,3}(\s*[-–]\s*\d{1,3})?$/.test(line)
+  // Do not infer a contents page merely because many factual/data lines
+  // end in numbers. Require repeated dotted leaders, a strong TOC signal.
+  const tocRows = lines.filter((line) =>
+    /(?:\.{2,}|…{2,})\s*[०-९\d]{1,4}\s*$/.test(line)
   ).length;
 
-  return lines.length >= 8 && numbered / lines.length >= 0.4;
+  return lines.length >= 8 && tocRows >= 3 && tocRows / lines.length >= 0.3;
 }
 
 export function getExcludedFrontMatterPageNumbers(rawPages) {
