@@ -362,6 +362,13 @@ test("coverage batching handles empty input safely", () => {
 });
 
 
+test("question prompts enforce English Hindi and bilingual output modes", () => {
+  const common = { examName: "RAS Pre", mode: "strict", count: 5, context: "[PDF page 1] Source text" };
+  assert.match(questionPrompt({ ...common, examLang: "en" }), /Write in English\./);
+  assert.match(questionPrompt({ ...common, examLang: "hi" }), /Write in Hindi in Unicode Devanagari\./);
+  assert.match(questionPrompt({ ...common, examLang: "bi" }), /Write in both Hindi and English for every question, option and explanation\./);
+});
+
 test("strict and PYQ-pattern modes receive distinct grounded instructions", () => {
   const common = { examName: "RAS Pre", examLang: "hi", count: 5, context: "[PDF page 1] राजस्थान का भूगोल" };
   const strict = questionPrompt({ ...common, mode: "strict" });
