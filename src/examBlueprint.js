@@ -41,7 +41,8 @@ const DEFAULT_BLUEPRINTS = {
   "GATE": {
     id: "GATE",
     exam: "GATE",
-    verified: true,
+    // Full GATE 1/2-mark, MSQ and NAT rules are not represented by this MCQ engine.
+    verified: false,
     durationSec: 180 * 60,
     marking: { correct: 1, wrong: -1 / 3 },
     unattemptedPenalty: 0,
@@ -148,6 +149,6 @@ export function buildBlueprintPromptContext(examName) {
     `Exam: ${bp.exam}`,
     `Sections: ${(bp.sections || []).join(", ")}`,
     `Difficulty mix: Easy ${bp.difficultyMix.easy}%, Moderate ${bp.difficultyMix.moderate}%, Tricky ${bp.difficultyMix.tricky}%`,
-    `Marking: +${bp.marking.correct} / ${bp.marking.wrong}`
+    `Marking: +${bp.marking.correct} / ${bp.marking.wrong}${bp.verified ? "" : " (provisional default; verify official paper instructions)"}`
   ].join(" | ");
 }
