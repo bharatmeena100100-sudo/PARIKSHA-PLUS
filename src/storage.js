@@ -47,6 +47,8 @@ const run = (db, store, mode, fn) => new Promise((resolve, reject) => {
 
 export async function put(store, record) {
   if (!isValid(store, record)) return false;
+  // Keep the in-memory copy current, or a later import would rewrite the store without it.
+  if (store === "blueprints") mem.blueprints = [...mem.blueprints.filter((r) => r.id !== record.id), record];
   try {
     const db = await openDb();
     if (db) await run(db, store, "readwrite", (o) => o.put(record));
@@ -67,9 +69,16 @@ export async function getAll(store) {
   }
 }
 
-export async function exportBackup() {
+export async function exportBackup({ prefs, mergedNotes = [] } = {}) {
+  await queue; // never read a store while it is being rewritten
   const out = { exportedAt: new Date().toISOString() };
-  for (const s of STORES) out[s] = await getAll(s);
+  for (const s of STORES) {
+    const map = new Map([...(await getAll(s)), ...(mem[s] || [])].map((r) => [r.id, r]));
+    if (s === "mergedNotes") filterValidRecords(s, mergedNotes).forEach((r) => map.set(r.id, r));
+    if (s === "prefs" && prefs) map.set("prefs", { ...prefs, id: "prefs" });
+    out[s] = [...map.values()];
+  }
+  out.counts = Object.fromEntries(STORES.map((s) => [s, out[s].length]));
   return out;
 }
 
