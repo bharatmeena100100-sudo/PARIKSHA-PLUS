@@ -483,6 +483,16 @@ test("MCQ validation enforces the selected language in every question option and
   assert.equal(validateMcqPayload([{ ...english, explanation: "" }], { examLang: "en" })[0].explanation, "Explanation based on the supplied study material.");
   assert.equal(validateMcqPayload([{ ...hindi, explanation: "" }], { examLang: "hi" })[0].explanation, "दिए गए अध्ययन स्रोत के आधार पर स्पष्टीकरण।");
   assert.match(validateMcqPayload([{ ...bilingual, explanation: "" }], { examLang: "bi" })[0].explanation, /स्पष्टीकरण.*Explanation/);
+  // Source evidence can be single-language even when the requested explanation is bilingual.
+  // Do not reuse that snippet as visible explanation text.
+  const bilingualWithoutExplanation = {
+    ...bilingual,
+    explanation: "",
+    snippet: "The capital of India is New Delhi."
+  };
+  const generatedFallback = validateMcqPayload([bilingualWithoutExplanation], { examLang: "bi" })[0];
+  assert.match(generatedFallback.explanation, /स्पष्टीकरण.*Explanation/);
+  assert.equal(generatedFallback.snippet, "The capital of India is New Delhi.");
   assert.equal(validateMcqPayload([{ ...bilingual, options: bilingual.options.map((value, i) => i === 0 ? "जयपुर" : value) }], { examLang: "bi" }).length, 0);
   const numericOptions = { ...bilingual, options: ["10", "20", "30", "40"], answer: "B" };
   assert.equal(validateMcqPayload([numericOptions], { examLang: "bi" }).length, 1);
