@@ -49,16 +49,21 @@ function normalizeOptions(raw) {
   return distinctTexts.size === options.length ? options : null;
 }
 
-function normalizeAnswer(raw, options) {
+function normalizeAnswer(raw, options, isIndex = false) {
+  if (isIndex) {
+    // answer_index is explicitly zero-based and follows the supplied option
+    // array, including when its visible letter keys are shuffled.
+    const index = Number(raw);
+    if (!Number.isInteger(index) || index < 0 || index >= options.length) return "";
+    return options[index]?.key || "";
+  }
   const value = String(raw ?? "").trim().toUpperCase();
   if (["A", "B", "C", "D", "E"].includes(value) && options.some(o => o.key === value)) return value;
-  if (/^[0-4]$/.test(value)) {
-    // Numeric answer_index refers to the option's array position, which may
-    // not be the same as its explicit letter key when choices are shuffled.
-    return options[Number(value)]?.key || "";
-  }
-  const found = options.find(o => o.text.toLowerCase() === String(raw ?? "").trim().toLowerCase());
-  return found?.key || "";
+  const answerText = String(raw ?? "").trim().normalize("NFC").toLocaleLowerCase();
+  const matches = options.filter(option =>
+    option.text.normalize("NFC").trim().toLocaleLowerCase() === answerText
+  );
+  return matches.length === 1 ? matches[0].key : "";
 }
 
 function questionKey(value) {
@@ -131,7 +136,9 @@ function normalizeQuestion(q, fallback = {}) {
         !followsQuestionLanguage(explanation, examLang) ||
         !options.every(option => followsQuestionLanguage(option.text, examLang))) return null;
   }
-  const answer = normalizeAnswer(q.answer ?? q.answer_index, options);
+  const answer = q.answer != null
+    ? normalizeAnswer(q.answer, options)
+    : normalizeAnswer(q.answer_index, options, true);
   if (!answer) return null;
   const sourcePage = String(q.sourcePage || noteRef.page_no || fallback.defaultPage || "").trim();
   const rawMarking = q.marking && typeof q.marking === "object" ? q.marking : null;
