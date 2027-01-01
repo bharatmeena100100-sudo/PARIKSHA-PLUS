@@ -376,6 +376,7 @@ test("validated question-specific marks override global scoring without changing
   );
   const result = buildAttemptAnalytics(session);
   assert.equal(result.score, 1.42);
+  assert.equal(result.maxScore, 4);
   assert.equal(result.correct, 1);
   assert.equal(result.wrong, 2);
 });
