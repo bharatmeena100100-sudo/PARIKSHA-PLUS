@@ -400,9 +400,14 @@ export function reconcilePageQuality(rawPages, cleanedPages, rawQuality = []) {
   return (rawPages || []).map(page => {
     const raw = rawByPage.get(page.page);
     const quality = calculatePageQuality(cleanedByPage.get(page.page) || "");
+    const legacyHindiFont = Boolean(raw?.legacyHindiFont);
     return {
       page: page.page,
       ...quality,
+      legacyHindi: quality.legacyHindi || legacyHindiFont,
+      legacyHindiFont,
+      fontNames: raw?.fontNames || [],
+      usable: quality.usable && !legacyHindiFont,
       rawUsable: Boolean(raw?.usable)
     };
   });
