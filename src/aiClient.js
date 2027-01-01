@@ -85,13 +85,22 @@ function isDuplicateQuestion(question, existing) {
 }
 
 function hasUnsupportedQuestionScript(value) {
-  // Questions may use Latin and Devanagari together, but never unrelated
-  // writing systems such as Gujarati, Bengali, Tamil, Arabic, or Cyrillic.
+  // Only Latin and Devanagari are supported in every output mode.
   for (const character of String(value || "")) {
     if (/\p{L}/u.test(character) &&
         !/[\p{Script=Latin}\p{Script=Devanagari}]/u.test(character)) return true;
   }
   return false;
+}
+
+function followsQuestionLanguage(value, examLang) {
+  const text = String(value || "");
+  const hasLatin = /\p{Script=Latin}/u.test(text);
+  const hasDevanagari = /\p{Script=Devanagari}/u.test(text);
+  if (examLang === "en") return !hasDevanagari;
+  if (examLang === "hi") return !hasLatin;
+  if (examLang === "bi") return hasLatin && hasDevanagari;
+  return true;
 }
 
 function normalizeQuestion(q, fallback = {}) {
@@ -103,7 +112,14 @@ function normalizeQuestion(q, fallback = {}) {
     q.question, q.explanation, q.section, q.topic,
     ...options.map(option => option.text)
   ].join(" ");
-  if (fallback.examLang && hasUnsupportedQuestionScript(generatedText)) return null;
+  const examLang = normalizeExamLanguage(fallback.examLang);
+  if (hasUnsupportedQuestionScript(generatedText)) return null;
+  // Enforce the selected language on each visible learning field, not just
+  // on the question stem. Bilingual mode requires both scripts in every
+  // question, option and explanation.
+  if (!followsQuestionLanguage(q.question, examLang) ||
+      !followsQuestionLanguage(q.explanation, examLang) ||
+      !options.every(option => followsQuestionLanguage(option.text, examLang))) return null;
   const answer = normalizeAnswer(q.answer ?? q.answer_index, options);
   if (!answer) return null;
   const noteRef = q.note_ref && typeof q.note_ref === "object" ? q.note_ref : {};
