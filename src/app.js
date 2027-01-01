@@ -24,6 +24,30 @@ function formatMultilineHtml(value) {
   return escapeHtml(value ?? "").replace(/\r?\n/g, "<br />");
 }
 
+// "हिंदी / English" -> two stacked blocks. Only a Hindi | English boundary splits, so m/s, 1/3 stay intact.
+function splitBilingual(value) {
+  const text = String(value ?? "");
+  const separator = /\s+\/\s+|(?<=[\u0900-\u097f)?।])\/(?=\s*[A-Z])/g;
+  for (const match of text.matchAll(separator)) {
+    const hi = text.slice(0, match.index).trim();
+    const en = text.slice(match.index + match[0].length).trim();
+    if (/[\u0900-\u097f]/.test(hi) && /[A-Za-z]/.test(en) && !/[\u0900-\u097f]/.test(en)) return [hi, en];
+  }
+  return null;
+}
+
+function formatBilingualHtml(value, format = (text) => text) {
+  const block = ([hi, en]) => `<span style="display:block">${formatMultilineHtml(format(hi))}</span><span style="display:block;margin-top:4px;opacity:0.88">${formatMultilineHtml(format(en))}</span>`;
+  const whole = splitBilingual(value);
+  const lines = String(value ?? "").split(/\r?\n/);
+  const pairs = lines.map(splitBilingual);
+  // Statement / Assertion questions carry one pair per line.
+  if (pairs.filter(Boolean).length > 1) {
+    return `<span style="display:block">${lines.map((line, i) => `<span style="display:block;margin-top:6px">${pairs[i] ? block(pairs[i]) : formatMultilineHtml(line)}</span>`).join("")}</span>`;
+  }
+  return whole ? `<span style="display:block">${block(whole)}</span>` : formatMultilineHtml(format(String(value ?? "")));
+}
+
 function cleanSnippet(value) {
   const s = String(value ?? "").trim();
   if (!s || isLegacyHindi(s)) return "";
@@ -535,9 +559,9 @@ async function initApp() {
                   <strong>Q.${escapeHtml(r.qNo)} • ${escapeHtml(r.topic)}</strong>
                   <span class="badge-warn">${escapeHtml((r.reasons || [r.status]).join(", "))} • ${escapeHtml(r.timeSpentSec)}s</span>
                 </div>
-                <p class="mode-title" style="font-size:15px;margin-top:8px">${formatMultilineHtml(formatQuestionText(r.question))}</p>
+                <p class="mode-title" style="font-size:15px;margin-top:8px">${formatBilingualHtml(r.question, formatQuestionText)}</p>
                 <p class="mode-sub" style="margin-top:6px">Your Answer: <strong>${escapeHtml(r.picked || "Not Attempted")}</strong> • Correct: <strong>${escapeHtml(r.answer)}</strong> • Marks: <strong>${escapeHtml(formatMark(r.marks?.correct ?? 1))} / ${escapeHtml(formatMark(r.marks?.wrong ?? -0.33))}</strong></p>
-                ${r.explanation ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${formatMultilineHtml(r.explanation)}</p>` : ""}
+                ${r.explanation ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${formatBilingualHtml(r.explanation)}</p>` : ""}
                 <button type="button" class="pill-btn toggle-snippet-btn" style="margin-top:8px">Source Snippet</button>
                 <div class="mode-card hidden analysis-snippet" style="margin-top:8px;cursor:default">
                   <div>
@@ -596,9 +620,9 @@ async function initApp() {
                   <strong>[${escapeHtml(m.topic)}]</strong>
                   <span class="badge-warn">${escapeHtml((m.reasons || []).join(", "))} • ×${escapeHtml(m.repeatCount || 1)}</span>
                 </div>
-                <p class="mode-title" style="font-size:15px;margin-top:6px">${formatMultilineHtml(formatQuestionText(m.question))}</p>
+                <p class="mode-title" style="font-size:15px;margin-top:6px">${formatBilingualHtml(m.question, formatQuestionText)}</p>
                 <p class="mode-sub" style="margin-top:6px">Picked: <strong>${escapeHtml(m.picked || "Skipped")}</strong> • Answer: <strong>${escapeHtml(m.answer)}</strong></p>
-                ${m.explanation ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${formatMultilineHtml(m.explanation)}</p>` : ""}
+                ${m.explanation ? `<p class="mode-sub" style="margin-top:6px"><strong>Explanation:</strong> ${formatBilingualHtml(m.explanation)}</p>` : ""}
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
                   <button type="button" class="pill-btn toggle-snippet-btn">Source Snippet</button>
                   <button type="button" class="pill-btn resolve-mistake-btn">Resolved ✓</button>
@@ -1013,7 +1037,8 @@ async function initApp() {
     const player = document.getElementById("playerView");
     if (!player || !session?.questions?.length) return;
     const q = session.questions[session.index] || session.questions[0];
-    const opts = Array.isArray(q.options) ? q.options : [];
+    // Display order only; answers and scoring are matched by key.
+    const opts = Array.isArray(q.options) ? [...q.options].sort((a, b) => String(a.key).localeCompare(String(b.key))) : [];
 
     const profile = getExamProfile(exam);
     const baseCorrect = Number(session.marking?.correct ?? profile.marking?.correct ?? 1);
@@ -1036,7 +1061,7 @@ async function initApp() {
 
     const qTitle = player.querySelector(".mode-card .mode-title");
     if (qTitle) {
-      qTitle.innerHTML = formatMultilineHtml(formatQuestionText(q.question));
+      qTitle.innerHTML = formatBilingualHtml(q.question, formatQuestionText);
     }
 
     const picked = session.answers?.[q.id];
@@ -1051,7 +1076,7 @@ async function initApp() {
       card.classList.toggle("hidden", !opt);
       if (!opt) return;
       card.classList.toggle("selected", picked === opt.key);
-      card.innerHTML = `<span class="opt-letter">${escapeHtml(opt.key)}</span> ${formatMultilineHtml(opt.text)}`;
+      card.innerHTML = `<span class="opt-letter">${escapeHtml(opt.key)}</span> ${formatBilingualHtml(opt.text)}`;
     });
 
     const markBtn = document.getElementById("markReviewBtn");
