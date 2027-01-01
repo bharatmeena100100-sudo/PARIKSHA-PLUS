@@ -457,7 +457,7 @@ async function initApp() {
             .map(
               (h) =>
                 `<button type="button" class="pill-btn open-attempt-analysis" data-att-id="${escapeHtml(h.id)}" style="display:block;width:100%;text-align:left;margin-top:8px;border-radius:12px">
-                  <strong>${escapeHtml(h.title)}</strong> • Score ${escapeHtml(h.score)} • Acc ${escapeHtml(h.accuracy)}% • 90s+ ${escapeHtml(h.slowFlagCount)}
+                  <strong>${escapeHtml(h.title)}</strong> • Score ${escapeHtml(h.score)} • Acc ${escapeHtml(h.accuracy)}% • Slow ${escapeHtml(h.slowFlagCount)}
                 </button>`
             )
             .join("")}
