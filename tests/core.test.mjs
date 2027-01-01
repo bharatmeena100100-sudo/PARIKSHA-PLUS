@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
 import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
-import { registerBlueprint, getBlueprint } from "../src/examBlueprint.js";
+import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics } from "../src/testEngine.js";
 
 test("page ranges accept Hindi numerals", () => {
@@ -315,6 +315,11 @@ test("exam blueprints replace invalid marks and clamp penalties and timing", () 
   assert.equal(bp.skipPenalty, 0);
   assert.deepEqual(bp.difficultyMix, { easy: 100, moderate: 0, tricky: 25 });
   assert.equal(getBlueprint("Custom scoring validation").verified, false);
+});
+
+test("GATE blueprint does not claim full marking rules are verified", () => {
+  assert.equal(getBlueprint("GATE").verified, false);
+  assert.match(buildBlueprintPromptContext("GATE"), /provisional default/);
 });
 
 test("session scoring safely handles invalid marks and skipped answers", () => {
