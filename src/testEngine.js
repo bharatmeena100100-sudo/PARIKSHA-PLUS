@@ -110,9 +110,15 @@ export function tickSession(session, deltaSec = 1) {
   const add = Math.max(0, Math.min(3600, finiteNumber(deltaSec, 0)));
   const cur = session?.questions?.[session.index];
   const nextQSec = Math.max(0, finiteNumber(session?.questionSec, 0)) + add;
-  const questionTimes = cur?.id
-    ? { ...(session.questionTimes || {}), [cur.id]: Math.max(0, finiteNumber(session.questionTimes?.[cur.id], 0), nextQSec) }
-    : session.questionTimes || {};
+  const questionTimes = Object.fromEntries(
+    Object.entries(session?.questionTimes || {}).map(([id, value]) => [
+      id,
+      Math.max(0, finiteNumber(value, 0))
+    ])
+  );
+  if (cur?.id) {
+    questionTimes[cur.id] = Math.max(questionTimes[cur.id] || 0, nextQSec);
+  }
   return {
     ...session,
     questionSec: nextQSec,
