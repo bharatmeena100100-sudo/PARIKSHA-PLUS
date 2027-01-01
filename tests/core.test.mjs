@@ -10,6 +10,44 @@ import { mergeExtractedPages } from "../src/mergeEngine.js";
 
 
 
+
+test("merge keeps separate source chunks split by PDF line boundaries", () => {
+  const result = mergeExtractedPages([{
+    id: "pdf_lines",
+    name: "lines.pdf",
+    extractedPages: [{
+      page: 3,
+      text: "राजस्थान की राजधानी जयपुर है और यह राज्य का प्रशासनिक केंद्र है\\nअरावली पर्वतमाला राजस्थान की प्रमुख पर्वतमाला है और इसका विस्तार उत्तर से दक्षिण तक है"
+    }]
+  }]);
+  assert.equal(result.merged.length, 2);
+  assert.match(result.merged[0].text, /राजस्थान की राजधानी/);
+  assert.match(result.merged[1].text, /अरावली पर्वतमाला/);
+});
+
+test("same-source duplicate chunks are still removed", () => {
+  const text = "राजस्थान की राजधानी जयपुर है और यह राज्य का प्रमुख प्रशासनिक केंद्र है।";
+  const result = mergeExtractedPages([{
+    id: "pdf_same",
+    extractedPages: [
+      { page: 1, text },
+      { page: 2, text }
+    ]
+  }]);
+  assert.equal(result.merged.length, 1);
+  assert.equal(result.duplicatesRemoved, 1);
+});
+
+test("PDFs without IDs but with the same filename retain separate provenance", () => {
+  const text = "राजस्थान की राजधानी जयपुर है और यह राज्य का प्रमुख प्रशासनिक केंद्र है।";
+  const result = mergeExtractedPages([
+    { name: "notes.pdf", extractedPages: [{ page: 1, text }] },
+    { name: "notes.pdf", extractedPages: [{ page: 8, text }] }
+  ]);
+  assert.equal(result.merged.length, 2);
+  assert.deepEqual(result.merged.map(item => item.page), [1, 8]);
+});
+
 test("identical chunks in separate PDFs retain both source references", () => {
   const text = "राजस्थान की राजधानी जयपुर है और यह राज्य का प्रमुख प्रशासनिक केंद्र है।";
   const result = mergeExtractedPages([
