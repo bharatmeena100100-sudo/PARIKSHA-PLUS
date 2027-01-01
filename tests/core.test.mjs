@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHeadingChapters, detectTocChapters, finalizeChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
+import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHeadingChapters, detectTocChapters, detectOutlineChapters, finalizeChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
 import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
@@ -225,6 +225,52 @@ test("chapter detection requires evidence for ordinary numbered headings", () =>
   assert.deepEqual(detectHeadingChapters([
     { page: 1, lines: ["1. एक सामान्य सूची बिंदु"] }
   ]), []);
+});
+
+test("bookmark extraction stops promptly when PDF processing is cancelled", async () => {
+  const controller = new AbortController();
+  const doc = {
+    numPages: 10,
+    async getOutline() {
+      controller.abort();
+      return [{ title: "अध्याय 1", dest: "chapter-one" }];
+    },
+    async getDestination() {
+      throw new Error("Should not resolve destinations after cancellation");
+    },
+    async getPageIndex() {
+      return 0;
+    }
+  };
+  await assert.rejects(
+    detectOutlineChapters(doc, controller.signal),
+    /PDF extraction cancelled/
+  );
+});
+
+test("bookmark extraction ignores invalid destinations but retains valid top-level chapters", async () => {
+  const doc = {
+    numPages: 20,
+    async getOutline() {
+      return [
+        { title: "अध्याय 1", dest: "one" },
+        { title: "टूटा bookmark", dest: "broken" },
+        { title: "अध्याय 2", dest: "two" }
+      ];
+    },
+    async getDestination(name) {
+      if (name === "broken") throw new Error("Invalid destination");
+      return [{ name }];
+    },
+    async getPageIndex(reference) {
+      return reference.name === "one" ? 2 : 8;
+    }
+  };
+  const chapters = await detectOutlineChapters(doc);
+  assert.deepEqual(chapters.map(item => [item.title, item.startPage]), [
+    ["अध्याय 1", 3],
+    ["अध्याय 2", 9]
+  ]);
 });
 
 test("chapter finalization rejects invalid physical pages and prevents zero-page duplicates", () => {
