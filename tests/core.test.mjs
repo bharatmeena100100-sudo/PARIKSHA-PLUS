@@ -247,6 +247,34 @@ test("stale chapter selections safely fall back to all pages in that PDF", () =>
 });
 
 
+test("TOC parser accepts aligned space-separated page numbers", () => {
+  const pages = [
+    { page: 1, lines: [
+      "विषय सूची",
+      "राजस्थान का परिचय          1",
+      "राजस्थान की भौतिक संरचना    12",
+      "राजस्थान की जलवायु          24"
+    ] },
+    { page: 3, lines: ["राजस्थान का परिचय", "स्थिति और विस्तार"] },
+    { page: 12, lines: ["राजस्थान की भौतिक संरचना", "अरावली पर्वतमाला"] },
+    { page: 24, lines: ["राजस्थान की जलवायु", "वर्षा और तापमान"] }
+  ];
+  assert.deepEqual(detectTocChapters(pages, 30).map(item => item.startPage), [3, 12, 24]);
+});
+
+test("ordinary single-space sentence ending in a year is not a TOC entry", () => {
+  const pages = [
+    { page: 1, lines: [
+      "विषय सूची",
+      "राजस्थान का परिचय प्रकाशित 2020",
+      "राजस्थान की भौतिक संरचना प्रकाशित 2021",
+      "राजस्थान की जलवायु प्रकाशित 2022"
+    ] },
+    { page: 2, lines: ["भूमिका", "सामान्य विवरण"] }
+  ];
+  assert.deepEqual(detectTocChapters(pages, 30), []);
+});
+
 test("TOC entries are matched to chapter pages, never to the contents page itself", () => {
   const pages = [
     { page: 1, lines: [
