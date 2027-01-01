@@ -229,6 +229,13 @@ function validateBatchPayload(items, batch, examName, examLang) {
 }
 
 
+export function retainOriginalReviewedQuestions(originalQuestions, reviewedQuestions) {
+  if (!Array.isArray(originalQuestions) || !Array.isArray(reviewedQuestions)) return [];
+  return originalQuestions.filter(original =>
+    reviewedQuestions.some(reviewed => preservesAnswerMapping(original, reviewed))
+  );
+}
+
 export function preservesAnswerMapping(original, reviewed) {
   if (!original || !reviewed) return false;
   if (questionKey(original.question) !== questionKey(reviewed.question)) return false;
@@ -508,10 +515,9 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
       const sourceVerifiedReview = validateReviewedPayload(reviewedAll, pages, examName, examLang);
       // QA may improve explanations, but it must never silently re-key or rewrite
       // the options of a question: doing so can change the correct answer.
-      const answerSafeReview = sourceVerifiedReview.filter(reviewed =>
-        unique.some(original => preservesAnswerMapping(original, reviewed))
-      );
-      // Keep original source-verified questions if review loses evidence or changes answer mapping.
+      const answerSafeReview = retainOriginalReviewedQuestions(unique, sourceVerifiedReview);
+      // QA is a filter, not an editor: retain original wording, options, answer,
+      // explanation and evidence so review cannot introduce a new inconsistency.
       if (answerSafeReview.length >= Math.max(1, Math.floor(unique.length * 0.65))) {
         unique = answerSafeReview;
       }
