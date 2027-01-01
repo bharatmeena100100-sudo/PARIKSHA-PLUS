@@ -124,7 +124,7 @@ function normalizeQuestion(q, fallback = {}) {
   const noteRef = q.note_ref && typeof q.note_ref === "object" ? q.note_ref : {};
   const rawSnippet = String(q.snippet || noteRef.snippet || "").trim().normalize("NFC");
   const snippet = isLegacyHindi(rawSnippet) ? "" : rawSnippet;
-  const explanation = String(q.explanation || snippet || (
+  const explanation = String(q.explanation || (
     normalizeExamLanguage(fallback.examLang) === "hi" ? "दिए गए अध्ययन स्रोत के आधार पर स्पष्टीकरण।" :
     normalizeExamLanguage(fallback.examLang) === "bi" ? "दिए गए अध्ययन स्रोत के आधार पर स्पष्टीकरण। Explanation based on the supplied study material." :
     "Explanation based on the supplied study material."
