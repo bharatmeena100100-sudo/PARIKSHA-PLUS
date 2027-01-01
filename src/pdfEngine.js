@@ -389,6 +389,20 @@ export function limitChaptersToRange(chapters, rangeStart, rangeEnd) {
   }));
 }
 
+export function reconcilePageQuality(rawPages, cleanedPages, rawQuality = []) {
+  const cleanedByPage = new Map((cleanedPages || []).map(page => [page.page, page.text]));
+  const rawByPage = new Map((rawQuality || []).map(page => [page.page, page]));
+  return (rawPages || []).map(page => {
+    const raw = rawByPage.get(page.page);
+    const quality = calculatePageQuality(cleanedByPage.get(page.page) || "");
+    return {
+      page: page.page,
+      ...quality,
+      rawUsable: Boolean(raw?.usable)
+    };
+  });
+}
+
 export function calculatePageQuality(text) {
   const value = String(text || "");
   const chars = value.length;
@@ -688,6 +702,11 @@ export async function extractPdfPagesText(
     }
 
     let cleanedPages = cleanPages(raw);
+    // OCR decisions must reflect the exact cleaned text sent downstream.
+    // A page whose native layer consisted only of repeated headers/noise must
+    // not be marked usable merely because the pre-cleanup text was long.
+    const reconciledQuality = reconcilePageQuality(raw, cleanedPages, pageQuality);
+    pageQuality.splice(0, pageQuality.length, ...reconciledQuality);
     const ocrTargets = pageQuality.filter((page) => !page.usable).map((page) => page.page);
     let ocrPages = [];
     let ocrFailedPages = [...ocrTargets];
