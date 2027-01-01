@@ -683,8 +683,8 @@ test("multiple full-width headings divide two-column reading into ordered sectio
   }
   const result = orderPdfTextItems(items, 600);
   assert.deepEqual(result.lines, [
-    "L1", "L2", "L3", "L4", "R1", "R2", "R3", "R4",
-    "SECTION ONE", "SECTION TWO",
+    "L1", "L2", "L3", "R1", "R2", "R3",
+    "SECTION ONE", "L4", "R4", "SECTION TWO",
     "LB1", "LB2", "LB3", "RB1", "RB2", "RB3"
   ]);
 });
