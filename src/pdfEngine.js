@@ -409,7 +409,13 @@ export function calculatePageQuality(text) {
 let ocrModulePromise = null;
 async function createOcrWorker() {
   if (!ocrModulePromise) {
-    ocrModulePromise = import("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js");
+    // Do not permanently cache a transient CDN/network failure. A later PDF
+    // upload should be able to retry loading the OCR engine without a refresh.
+    ocrModulePromise = import("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js")
+      .catch((error) => {
+        ocrModulePromise = null;
+        throw error;
+      });
   }
   const mod = await ocrModulePromise;
   const createWorker = mod.createWorker || mod.default?.createWorker;
