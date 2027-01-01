@@ -351,9 +351,20 @@ export function detectHeadingChapters(rawPages) {
   return found;
 }
 
-function finalizeChapters(chapters, totalPages) {
-  const sorted = [...chapters]
-    .filter((item) => item.title && item.startPage >= 1)
+export function finalizeChapters(chapters, totalPages) {
+  const pageLimit = Math.max(1, Math.floor(Number(totalPages) || 1));
+  const sorted = (Array.isArray(chapters) ? chapters : [])
+    .map(item => ({
+      ...item,
+      title: String(item?.title || "").replace(/\\s+/g, " ").trim(),
+      startPage: Number(item?.startPage)
+    }))
+    .filter(item =>
+      item.title &&
+      Number.isSafeInteger(item.startPage) &&
+      item.startPage >= 1 &&
+      item.startPage <= pageLimit
+    )
     .sort((a, b) => a.startPage - b.startPage);
 
   const unique = [];
@@ -361,6 +372,8 @@ function finalizeChapters(chapters, totalPages) {
   for (const item of sorted) {
     const previous = unique[unique.length - 1];
 
+    // Two bookmark/TOC entries can resolve to the same physical PDF page.
+    // Keep one stable boundary rather than creating a zero-page chapter.
     if (previous && previous.startPage === item.startPage) continue;
 
     unique.push(item);
