@@ -441,7 +441,7 @@ test("CBT timing ignores invalid or negative stored time values", () => {
   const ticked = tickSession(corrupted, 2);
   assert.equal(ticked.questionSec, 2);
   assert.equal(ticked.questionTimes.q1, 2);
-  assert.equal(ticked.questionTimes.q2, -50);
+  assert.equal(ticked.questionTimes.q2, 0);
   const moved = goToQuestion(ticked, 1);
   assert.equal(moved.questionSec, 0);
   const result = buildAttemptAnalytics({
