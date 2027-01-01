@@ -88,8 +88,8 @@ function hasUnsupportedQuestionScript(value) {
   // Questions may use Latin and Devanagari together, but never unrelated
   // writing systems such as Gujarati, Bengali, Tamil, Arabic, or Cyrillic.
   for (const character of String(value || "")) {
-    if (/\\p{L}/u.test(character) &&
-        !/[\\p{Script=Latin}\\p{Script=Devanagari}]/u.test(character)) return true;
+    if (/\p{L}/u.test(character) &&
+        !/[\p{Script=Latin}\p{Script=Devanagari}]/u.test(character)) return true;
   }
   return false;
 }
