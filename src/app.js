@@ -83,6 +83,11 @@ function buildQuestionReview(session, thresholdSec = 90) {
     const number = Number(value);
     return Number.isFinite(number) ? Math.max(0, number) : 0;
   };
+  const safeMark = (value, fallback) => {
+    if (value == null || value === "") return fallback;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
+  };
   return (session?.questions || []).map((q, idx) => {
     const rawPicked = session.answers?.[q.id] || null;
     const picked = rawPicked === skipKey ? null : rawPicked;
@@ -113,8 +118,14 @@ function buildQuestionReview(session, thresholdSec = 90) {
       reasons,
       timeSpentSec,
       marks: {
-        correct: safeTime(q.marking?.correct) || safeTime(session.marking?.correct) || 1,
-        wrong: -Math.abs(safeTime(q.marking?.wrong) || Math.abs(safeTime(session.marking?.wrong)) || (1 / 3))
+        correct: (() => {
+          const value = safeMark(q.marking?.correct, safeMark(session.marking?.correct, 1));
+          return value > 0 && value <= 100 ? value : 1;
+        })(),
+        wrong: (() => {
+          const value = safeMark(q.marking?.wrong, safeMark(session.marking?.wrong, -1 / 3));
+          return value <= 0 && value >= -100 ? value : -1 / 3;
+        })()
       },
       explanation: q.explanation || "",
       sourcePage: q.sourcePage || q.note_ref?.page_no || "",
