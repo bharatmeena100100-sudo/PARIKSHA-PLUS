@@ -322,7 +322,7 @@ export function detectTocChapters(rawPages, totalPages) {
         // Chapter titles should lead a heading line. Do not accept a title
         // that appears only later inside an explanatory sentence.
         const startsWithTitle = heading === entry.key || heading.startsWith(entry.key + " ");
-        const hasChapterPrefix = /^(?:chapter|unit|lesson|module|अध्याय|इकाई|पाठ|खंड|भाग|प्रकरण)(?:\\s|[-.:]|$)/i.test(heading);
+        const hasChapterPrefix = /^(?:chapter|unit|lesson|module|अध्याय|इकाई|पाठ|खंड|भाग|प्रकरण)(?:\s|[-.:]|$)/i.test(heading);
         // OCR or editorial numbering may add a chapter prefix before the
         // TOC title. Allow token overlap only on an explicit heading line.
         return startsWithTitle ? 1 : hasChapterPrefix ? overlap : 0;
