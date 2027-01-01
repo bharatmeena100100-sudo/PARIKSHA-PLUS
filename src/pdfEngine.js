@@ -260,17 +260,25 @@ export function detectTocChapters(rawPages, totalPages) {
   for (const entry of uniqueEntries) {
     const tokens = entry.key.split(" ").filter(token => token.length > 1);
     if (tokens.length < 2) continue;
+    const previousStart = matched.length
+      ? matched[matched.length - 1].startPage
+      : lastTocPage;
     let best = null;
+
+    // Keep the TOC's reading order. If an earlier page mentions a later
+    // chapter title, it must not win and then cause that chapter to be lost.
     for (const page of searchablePages) {
+      if (page.page <= previousStart) continue;
       const pageTokens = new Set(page.text.split(" "));
       const overlap = tokens.filter(token => pageTokens.has(token)).length / tokens.length;
       const exact = page.text.includes(entry.key);
       const score = exact ? 1 : overlap;
-      if (score >= 0.6 && (!best || score > best.score)) best = { page: page.page, score };
+      if (score >= 0.6 && (!best || score > best.score)) {
+        best = { page: page.page, score };
+      }
     }
-    if (best && (!matched.length || best.page > matched[matched.length - 1].startPage)) {
-      matched.push({ title: entry.title, startPage: best.page });
-    }
+
+    if (best) matched.push({ title: entry.title, startPage: best.page });
   }
 
   // Require several real heading matches to avoid treating ordinary index
