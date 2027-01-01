@@ -946,8 +946,8 @@ async function initApp() {
 
     customTests = customTests.map((t) =>
       t.id === session.activeTestId ? { ...t, status: lang === "en"
-          ? `Score: ${analytics.score}/${analytics.totalQuestions} · Accuracy: ${analytics.accuracy}%`
-          : `स्कोर: ${analytics.score}/${analytics.totalQuestions} · सटीकता: ${analytics.accuracy}%` } : t
+          ? `Score: ${analytics.score}/${analytics.maxScore ?? analytics.totalQuestions} · Accuracy: ${analytics.accuracy}%`
+          : `स्कोर: ${analytics.score}/${analytics.maxScore ?? analytics.totalQuestions} · सटीकता: ${analytics.accuracy}%` } : t
     );
     storage.saveTests(customTests);
     renderCustomTests();
