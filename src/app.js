@@ -95,7 +95,24 @@ function computeDurationSec({ exam, mode, packSize, questionCount }) {
 
 async function loadFirebaseSafe() {
   try {
-    return await import("./firebaseSync.js");
+    const mod = await import("./firebaseSync.js");
+    return {
+      ...mod,
+      watchAuthState: mod.watchAuthState || mod.watchAuth || null,
+      loginEmail: mod.loginEmail || mod.signInEmail || null,
+      signupEmail: mod.signupEmail || mod.signUpEmail || null,
+      logoutUser: mod.logoutUser || null,
+      pushCloudSnapshot:
+        mod.pushCloudSnapshot ||
+        (typeof mod.saveUserAttempt === "function"
+          ? async (uid, snapshot) => mod.saveUserAttempt(uid, snapshot)
+          : null),
+      pullCloudSnapshot:
+        mod.pullCloudSnapshot ||
+        (typeof mod.loadUserAttempt === "function"
+          ? async (uid) => (await mod.loadUserAttempt(uid)) || {}
+          : async () => ({}))
+    };
   } catch {
     return null;
   }
@@ -236,6 +253,7 @@ async function initApp() {
   const byokSheet = document.getElementById("byokSheet");
   const apiKeyInput = document.getElementById("apiKeyInput");
   const saveKeyBtn = document.getElementById("saveKeyBtn");
+  const clearKeyBtn = document.getElementById("clearKeyBtn");
   const authSheet = document.getElementById("authSheet");
   const preExamSheet = document.getElementById("preExamSheet");
   const authStatusText = document.getElementById("authStatusText");
@@ -776,7 +794,6 @@ async function initApp() {
     });
   }
 
-  // In-page dialog: WebView without a WebChromeClient suppresses alert()/confirm().
   function showBackupPanel(message, json = "", fileName = "") {
     document.getElementById("backupPanel")?.remove();
     const panel = document.createElement("div");
@@ -934,8 +951,6 @@ async function initApp() {
       const file = e.target.files?.[0];
       if (!file || pdfOperationInProgress) return;
       pdfOperationInProgress = true;
-      // Re-render immediately so remove/range/chapter controls all reflect
-      // the same busy state while a new PDF is being extracted.
       renderPdfList();
       const addButton = document.getElementById("addPdfBtn");
       const progressText = document.getElementById("pdfProgressText");
@@ -1037,7 +1052,6 @@ async function initApp() {
     const player = document.getElementById("playerView");
     if (!player || !session?.questions?.length) return;
     const q = session.questions[session.index] || session.questions[0];
-    // Display order only; answers and scoring are matched by key.
     const opts = Array.isArray(q.options) ? [...q.options].sort((a, b) => String(a.key).localeCompare(String(b.key))) : [];
 
     const profile = getExamProfile(exam);
@@ -1272,7 +1286,7 @@ async function initApp() {
     customTests = [newTest, ...customTests].slice(0, 8);
     storage.saveTests(customTests);
     renderCustomTests();
-    syncCloudNow(); // not awaited: an offline sync must not block the test or the button
+    syncCloudNow();
 
     openPreExamInstructions({
       questions: cleanedQuestions,
@@ -1449,6 +1463,17 @@ async function initApp() {
     saveKeyBtn.textContent = "Key saved ✓";
     setTimeout(() => byokSheet?.classList.remove("open"), 500);
   });
+  clearKeyBtn?.addEventListener("click", () => {
+    try {
+      cache.setByokKey("");
+    } catch {}
+    try {
+      localStorage.removeItem("pariksha_byok_key_v1");
+      localStorage.removeItem("pariksha_gemini_key_v1");
+    } catch {}
+    if (apiKeyInput) apiKeyInput.value = "";
+    if (saveKeyBtn) saveKeyBtn.textContent = "Save Key";
+  });
   if (apiKeyInput && cache.getByokKey()) apiKeyInput.value = cache.getByokKey();
 
   const cfgInput = document.getElementById("firebaseConfigInput");
@@ -1471,9 +1496,6 @@ async function initApp() {
       }
       fb.saveFirebaseConfig(parsed);
       window.alert(tr("Firebase config saved. The app will now reload to activate Firebase. Log in / sign up after reload. / Firebase config सेव हो गया। Firebase सक्रिय करने के लिए ऐप रीफ़्रेश होगा। रीफ़्रेश के बाद Login / Sign Up करें।", lang));
-      // Firebase auth watching is initialized during app startup. If the user
-      // adds or changes config later in this session, reload so the watcher
-      // and cached Firebase services are created with the saved config.
       window.location.reload();
     } catch {
       window.alert(tr("Valid JSON पेस्ट करें।", lang));
@@ -1508,7 +1530,7 @@ async function initApp() {
   });
 
   document.getElementById("googleLoginBtn")?.addEventListener("click", async () => {
-    if (!fb?.loginWithGoogle) return window.alert(tr("src/firebaseSync.js मौजूद नहीं है।", lang));
+    if (!fb?.loginWithGoogle) return window.alert(tr("Google login अभी सक्षम नहीं है। Email/Password इस्तेमाल करें।", lang));
     try {
       const user = await fb.loginWithGoogle();
       updateAuthUi(user);
