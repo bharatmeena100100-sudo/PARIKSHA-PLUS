@@ -811,8 +811,22 @@ export async function extractPdfPagesText(
     // A page whose native layer consisted only of repeated headers/noise must
     // not be marked usable merely because the pre-cleanup text was long.
     const reconciledQuality = reconcilePageQuality(raw, cleanedPages, pageQuality);
-    pageQuality.splice(0, pageQuality.length, ...reconciledQuality);
-    const ocrTargets = pageQuality.filter((page) => !page.usable).map((page) => page.page);
+    // Pages deliberately excluded as front matter are not extraction failures.
+    // Otherwise the OCR pass would read them again and reinsert their contents,
+    // undoing the front-matter filter.
+    const hasBodyPages = raw.some(page => !isFrontMatter(page));
+    const excludedFrontMatter = new Set(
+      hasBodyPages
+        ? raw.filter(page => isFrontMatter(page)).map(page => page.page)
+        : []
+    );
+    pageQuality.splice(0, pageQuality.length, ...reconciledQuality.map(page => ({
+      ...page,
+      excluded: excludedFrontMatter.has(page.page)
+    })));
+    const ocrTargets = pageQuality
+      .filter(page => !page.usable && !page.excluded)
+      .map(page => page.page);
     let ocrPages = [];
     let ocrFailedPages = [...ocrTargets];
     if (ocrTargets.length) {
@@ -885,7 +899,7 @@ export async function extractPdfPagesText(
     // A page is usable when native extraction succeeded or OCR recovered it.
     const failedPages = [...new Set(ocrFailedPages)].sort((a, b) => a - b);
     const usablePages = pageQuality.filter(page => page.usable).length;
-    const lowQualityPages = pageQuality.filter(page => !page.usable).map(page => page.page);
+    const lowQualityPages = pageQuality.filter(page => !page.usable && !page.excluded).map(page => page.page);
 
     return {
       totalPages,
@@ -904,7 +918,7 @@ export async function extractPdfPagesText(
         ocrPagesProcessed: ocrPages.length,
         lowQualityPages,
         extractedCharacters: cleanedPages.reduce((sum, page) => sum + String(page.text || "").length, 0),
-        scannedOrImageHeavy: usablePages === 0 || failedPages.length > Math.max(1, pageQuality.length * 0.25)
+        scannedOrImageHeavy: usablePages === 0 || failedPages.length > Math.max(1, (pageQuality.length - excludedFrontMatter.size) * 0.25)
       },
       structure: {
         status: chapters.length >= 2 ? "detected" : chapters.length ? "review_required" : "not_detected",
