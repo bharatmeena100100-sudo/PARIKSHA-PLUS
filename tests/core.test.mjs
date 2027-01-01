@@ -649,3 +649,21 @@ test("a page emptied by repeated-header cleanup is routed for OCR", () => {
   assert.ok(reconciled.every(page => !page.usable));
   assert.deepEqual(reconciled.map(page => page.page), [1, 2, 3, 4]);
 });
+
+
+test("validated question-level marking is preserved for the CBT player", () => {
+  const [question] = validateMcqPayload([{
+    question: "Which value is stated in the source?",
+    options: [
+      { key: "A", text: "10" },
+      { key: "B", text: "20" },
+      { key: "C", text: "30" },
+      { key: "D", text: "40" }
+    ],
+    answer: "B",
+    marking: { correct: 2, wrong: -0.5 },
+    sourcePage: "4",
+    snippet: "The source states that the measured value is twenty units."
+  }]);
+  assert.deepEqual(question.marking, { correct: 2, wrong: -0.5 });
+});
