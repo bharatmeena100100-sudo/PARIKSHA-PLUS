@@ -6,7 +6,7 @@ import * as storage from "./storage.js";
 import { registerBlueprint, computeExamCountdown, resolveExamBlueprint, getBlueprint } from "./examBlueprint.js";
 import { cache } from "./cache.js";
 import { initRouter } from "./router.js";
-import { MAX_PDFS, createInitialPdfState, addPdfFile, removePdfById, updatePdfRange } from "./pdfEngine.js";
+import { MAX_PDFS, getChapterSkipInfo, createInitialPdfState, addPdfFile, removePdfById, updatePdfRange } from "./pdfEngine.js";
 import { mergeExtractedPages, detectConflicts } from "./mergeEngine.js";
 import { generateMockQuestions, askGemini, normalizeExamLanguage } from "./aiClient.js";
 import { getExamProfile, createTestSession, goToQuestion, selectOption, clearResponse, toggleMarkForReview, tickSession, nextQuestion, getPaletteStatus, buildAttemptAnalytics, formatHms, formatSlowThreshold } from "./testEngine.js";
@@ -752,6 +752,98 @@ async function initApp() {
     });
   }
 
+  // In-page dialog: WebView without a WebChromeClient suppresses alert()/confirm().
+  function showBackupPanel(message, json = "", fileName = "") {
+    document.getElementById("backupPanel")?.remove();
+    const panel = document.createElement("div");
+    panel.id = "backupPanel";
+    panel.className = "conflict-card";
+    panel.setAttribute("role", "dialog");
+    const text = document.createElement("p");
+    text.style.whiteSpace = "pre-line";
+    text.textContent = message;
+    const area = document.createElement("textarea");
+    area.rows = 6;
+    area.style.width = "100%";
+    area.value = json;
+    area.placeholder = "Backup JSON यहाँ पेस्ट करें";
+    const button = (label, action) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "pill-btn";
+      b.textContent = label;
+      b.addEventListener("click", action);
+      return b;
+    };
+    panel.append(text, area);
+    if (json) {
+      area.readOnly = true;
+      panel.append(
+        button("Download", () => {
+          if (window.AndroidBridge?.saveFile) return window.AndroidBridge.saveFile(fileName, json);
+          const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }),
+        button("Copy", async () => {
+          try { await navigator.clipboard.writeText(json); text.textContent = message + "\n✓ Copied"; }
+          catch { area.select(); document.execCommand("copy"); }
+        })
+      );
+    } else {
+      panel.append(button("Import pasted JSON", () => restoreBackup(area.value)));
+    }
+    panel.append(button("Close", () => panel.remove()));
+    document.getElementById("exportBackupBtn").closest(".seg-row").after(panel);
+    panel.scrollIntoView({ block: "nearest" });
+  }
+
+  function restoreBackup(raw) {
+    try {
+      const data = JSON.parse(raw);
+      if (!data || !["tests", "attempts", "mistakes", "mergedNotes", "blueprints", "prefs"].some((k) => Array.isArray(data[k]))) throw new Error("Not a backup");
+      storage.importBackup(data, { restore: true });
+      const prefs = Array.isArray(data.prefs) ? data.prefs.find((p) => p?.id === "prefs") : null;
+      if (prefs?.theme) applyTheme(prefs.theme);
+      if (prefs?.lang) applyLang(prefs.lang);
+      if (prefs?.exam) applyExam(prefs.exam);
+      if (prefs?.mode) applyMode(prefs.mode);
+      if (prefs?.packSize) applyPackSize(prefs.packSize);
+      if (prefs?.examLang) {
+        examLang.value = normalizeExamLanguage(prefs.examLang);
+        cache.set("pariksha_exam_lang", examLang.value);
+      }
+      customTests = (storage.getTests() || []).map((t) => ({ ...t, questions: sanitizeQuestions(t.questions) }));
+      renderCustomTests();
+      renderProgressTab();
+      showBackupPanel("✓ Import पूरा हुआ / Imported");
+    } catch (err) {
+      console.warn("Backup import failed:", err);
+      showBackupPanel(tr("Backup file could not be read. / बैकअप फ़ाइल पढ़ी नहीं जा सकी।", lang));
+    }
+  }
+
+  function showGenReport(text) {
+    let box = document.getElementById("genReport");
+    if (!box) {
+      if (!genTestBtn) return;
+      box = document.createElement("div");
+      box.id = "genReport";
+      box.className = "conflict-card";
+      box.setAttribute("role", "alert");
+      box.style.whiteSpace = "pre-line";
+      genTestBtn.after(box);
+    }
+    box.textContent = text;
+    box.classList.toggle("hidden", !text);
+    if (text) box.scrollIntoView({ block: "nearest" });
+  }
+
   function renderPdfList() {
     if (!pdfBox) return;
     pdfBox.setAttribute("aria-busy", String(pdfOperationInProgress));
@@ -768,7 +860,7 @@ async function initApp() {
               <span class="badge-teal pdf-range-btn" ${pdfOperationInProgress ? 'aria-disabled="true" style="pointer-events:none;opacity:.6"' : ""}>${escapeHtml(p.range)}</span>
               <small class="mode-sub" style="display:block;margin-top:4px">${escapeHtml(status)}</small>
               ${p.diagnostics?.ocrFailedPages?.length ? `<small class="mode-sub" style="display:block;margin-top:3px;color:#b7791f">OCR जाँच बाकी: पेज ${escapeHtml(p.diagnostics.ocrFailedPages.join(", "))}</small>` : ""}
-              ${(p.chapters || []).length > 1 ? `<div class="chapter-picker" style="margin-top:8px"><small class="mode-sub">अध्याय चुनें (कुछ नहीं चुनेंगे तो पूरी PDF से प्रश्न बनेंगे)</small>${p.chapters.map(ch => { const key = String(p.id) + ":" + String(ch.id); return `<label style="display:flex;gap:7px;align-items:flex-start;margin-top:6px;font-size:13px"><input type="checkbox" class="chapter-select" data-chapter-id="${escapeHtml(key)}" ${selectedChapterIds.includes(key) ? "checked" : ""} ${pdfOperationInProgress ? "disabled" : ""}><span>${escapeHtml(ch.title)} <small class="mode-sub">(पेज ${escapeHtml(ch.startPage)}–${escapeHtml(ch.endPage)})</small></span></label>`; }).join("")}</div>` : ""}
+              ${(p.chapters || []).length > 1 ? `<div class="chapter-picker" style="margin-top:8px"><small class="mode-sub">अध्याय चुनें (कुछ नहीं चुनेंगे तो पूरी PDF से प्रश्न बनेंगे)</small><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${[["all","Select All"],["none","Clear"],["top","Top 5 (बड़े अध्याय)"]].map(([k,t]) => `<button type="button" class="pill-btn chapter-preset" data-preset="${k}" ${pdfOperationInProgress ? "disabled" : ""}>${t}</button>`).join("")}</div><div style="max-height:260px;overflow-y:auto">${p.chapters.map(ch => { const key = String(p.id) + ":" + String(ch.id); return `<label style="display:flex;gap:7px;align-items:flex-start;margin-top:6px;font-size:13px"><input type="checkbox" class="chapter-select" data-chapter-id="${escapeHtml(key)}" ${selectedChapterIds.includes(key) ? "checked" : ""} ${pdfOperationInProgress ? "disabled" : ""}><span>${escapeHtml(ch.title)} <small class="mode-sub">(पेज ${escapeHtml(ch.startPage)}–${escapeHtml(ch.endPage)})${(({ total, skipped, weak }) => (skipped ? ` • ⚠ ${skipped}/${total} पेज छोड़े जाएँगे` : "") + (weak ? ` • ${weak} कमज़ोर पेज` : ""))(getChapterSkipInfo(ch, p.extractedPages || [], p.pageQuality || []))}</small></span></label>`; }).join("")}</div></div>` : ""}
             </div>
             <span class="pdf-remove-btn" ${pdfOperationInProgress ? 'aria-disabled="true"' : ""} style="cursor:pointer;padding:4px 8px;${pdfOperationInProgress ? "pointer-events:none;opacity:.6" : ""}">✕</span>
           </div>`;
@@ -792,6 +884,23 @@ async function initApp() {
           ? [...new Set([...selectedChapterIds, id])]
           : selectedChapterIds.filter((value) => value !== id);
         cache.saveState({ selectedChapterIds });
+      });
+    });
+
+    pdfBox.querySelectorAll(".chapter-preset").forEach((button) => {
+      button.addEventListener("click", () => {
+        const id = String(button.closest(".pdf-item").dataset.id);
+        const pdf = pdfs.find((p) => String(p.id) === id);
+        if (!pdf) return;
+        const size = (ch) => ch.endPage - ch.startPage;
+        const chosen = button.dataset.preset === "all" ? pdf.chapters
+          : button.dataset.preset === "top" ? [...pdf.chapters].sort((a, b) => size(b) - size(a)).slice(0, 5) : [];
+        selectedChapterIds = [
+          ...selectedChapterIds.filter((value) => !value.startsWith(id + ":")),
+          ...chosen.map((ch) => id + ":" + ch.id)
+        ];
+        cache.saveState({ selectedChapterIds });
+        renderPdfList();
       });
     });
 
@@ -1101,9 +1210,10 @@ async function initApp() {
       }
     }
     if (!res.ok) {
-      window.alert(tr(res.message || "सवाल जनरेट नहीं हो सके।", lang));
+      showGenReport(res.message || "सवाल जनरेट नहीं हो सके।");
       return;
     }
+    showGenReport("");
 
     const cleanedQuestions = sanitizeQuestions(res.questions);
     const newTest = {
@@ -1235,28 +1345,19 @@ async function initApp() {
   document.getElementById("createMockBtn")?.addEventListener("click", startTestFlow);
 
   document.getElementById("importBackupInput").addEventListener("change", async (e) => {
-    try {
-      storage.importBackup(JSON.parse(await e.target.files[0].text()), { restore: true });
-      customTests = (storage.getTests() || []).map((t) => ({
-        ...t,
-        questions: sanitizeQuestions(t.questions)
-      }));
-      renderCustomTests();
-      renderProgressTab();
-    } catch (err) {
-      console.warn("Backup import failed:", err);
-      window.alert(tr("Backup file could not be read. / बैकअप फ़ाइल पढ़ी नहीं जा सकी।", lang));
-    }
+    const file = e.target.files[0];
+    if (file) restoreBackup(await file.text().catch(() => ""));
     e.target.value = "";
   });
   document.getElementById("exportBackupBtn")?.addEventListener("click", async () => {
-    const blob = new Blob([JSON.stringify(await storage.exportBackup(), null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `pariksha-backup-${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const data = await storage.exportBackup({
+      prefs: { lang, theme, exam, mode, packSize, examLang: examLang.value },
+      mergedNotes: mergeExtractedPages(pdfs).merged
+    });
+    const summary = Object.entries(data.counts).map(([k, n]) => `${k}: ${n}`).join("\n");
+    const empty = ["tests", "attempts", "mistakes", "mergedNotes"].filter((k) => !data.counts[k]);
+    const warning = empty.length ? `\n⚠ खाली / Empty: ${empty.join(", ")}` : "";
+    showBackupPanel(`Backup\n${summary}${warning}`, JSON.stringify(data, null, 2), `pariksha-backup-${Date.now()}.json`);
   });
 
   document.getElementById("resetDataBtn")?.addEventListener("click", () => {
