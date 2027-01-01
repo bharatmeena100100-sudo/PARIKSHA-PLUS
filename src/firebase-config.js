@@ -1,1 +1,17 @@
-<script type="module"> // Import the functions you need from the SDKs you need import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js"; import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js"; // TODO: Add SDKs for Firebase products that you want to use // https://firebase.google.com/docs/web/setup#available-libraries // Your web app's Firebase configuration // For Firebase JS SDK v7.20.0 and later, measurementId is optional const firebaseConfig = { apiKey: "AIzaSyBThPWQ7v8DrAABbL_qeE01Bv_tvOU93KU", authDomain: "pariksha-ai-6e99f.firebaseapp.com", projectId: "pariksha-ai-6e99f", storageBucket: "pariksha-ai-6e99f.firebasestorage.app", messagingSenderId: "48426131160", appId: "1:48426131160:web:2a662cfc7ecfae78c981ad", measurementId: "G-F7TGQNVB4S" }; // Initialize Firebase const app = initializeApp(firebaseConfig); const analytics = getAnalytics(app); </script>
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+import { getAuth } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "pariksha-ai-6e99f.firebaseapp.com",
+  projectId: "pariksha-ai-6e99f",
+  storageBucket: "pariksha-ai-6e99f.firebasestorage.app",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID",
+  measurementId: "G-F7TGQNVB4S"
+};
+
+export const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
