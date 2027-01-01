@@ -867,9 +867,15 @@ async function initApp() {
     const opts = Array.isArray(q.options) ? q.options : [];
 
     const profile = getExamProfile(exam);
+    const baseCorrect = Number(session.marking?.correct ?? profile.marking?.correct ?? 1);
+    const baseWrong = Number(session.marking?.wrong ?? profile.marking?.wrong ?? -0.25);
+    const questionCorrect = Number(q.marking?.correct);
+    const questionWrong = Number(q.marking?.wrong);
+    const shownCorrect = Number.isFinite(questionCorrect) && questionCorrect > 0 && questionCorrect <= 100 ? questionCorrect : baseCorrect;
+    const shownWrong = Number.isFinite(questionWrong) && questionWrong <= 0 && questionWrong >= -100 ? questionWrong : baseWrong;
     const markingBadge = document.getElementById("markingBadge");
     if (markingBadge) {
-      markingBadge.textContent = `${formatMark(profile.marking?.correct ?? 1)} / ${formatMark(profile.marking?.wrong ?? -0.25)}`;
+      markingBadge.textContent = formatMark(shownCorrect) + " / " + formatMark(shownWrong);
     }
 
     const slowBadge = Number(session.questionSec || 0) >= Number(session.slowThresholdSec || 90) ? " • 90s+" : "";
