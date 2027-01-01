@@ -678,3 +678,21 @@ test("saved attempt normalization drops malformed analytics array entries", () =
   assert.deepEqual(record.topicBreakdown, [{ topic: "Geography", accuracy: 50 }]);
   assert.deepEqual(record.questionReview, [{ qNo: 1, status: "wrong" }]);
 });
+
+
+test("repeated body text is preserved while repeated page-edge headers are removed", () => {
+  const raw = Array.from({ length: 4 }, (_, index) => ({
+    page: index + 1,
+    lines: [
+      "Springboard Academy Rajasthan Geography",
+      "अध्याय " + (index + 1) + " राजस्थान का परिचय",
+      "राजस्थान का क्षेत्रफल और विस्तार महत्वपूर्ण तथ्य",
+      "राजस्थान का क्षेत्रफल और विस्तार महत्वपूर्ण तथ्य",
+      "इस अध्याय में अलग-अलग भौगोलिक विशेषताओं का वर्णन है।"
+    ]
+  }));
+  const cleaned = cleanPages(raw);
+  assert.equal(cleaned.length, 4);
+  assert.ok(cleaned.every(page => page.text.includes("राजस्थान का क्षेत्रफल और विस्तार महत्वपूर्ण तथ्य")));
+  assert.ok(cleaned.every(page => !page.text.includes("Springboard Academy Rajasthan Geography")));
+});
