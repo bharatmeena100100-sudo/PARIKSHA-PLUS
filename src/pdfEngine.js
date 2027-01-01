@@ -84,6 +84,11 @@ export function isLegacyHindi(text) {
   return hits.length >= 2;
 }
 
+export function isLegacyHindiFont(fontName) {
+  const value = String(fontName || "");
+  return /(?:kruti\s*dev|krutidev|dev\s*lys|devlys|chanakya|shusha|walkman|akruti)/i.test(value);
+}
+
 function isFrontMatter({ page, lines }) {
   if (page > 10) return false;
 
@@ -679,6 +684,16 @@ export async function extractPdfPagesText(
         const normalizedLines = orderPdfTextItems(positionedItems, pageWidth);
         const joined = normalizedLines.lines.join(" ");
         const quality = calculatePageQuality(joined);
+        const fontNames = [...new Set((content.items || [])
+          .filter((item) => item && "str" in item && item.fontName)
+          .map((item) => {
+            const style = content.styles?.[item.fontName];
+            return String(style?.fontFamily || item.fontName);
+          }))];
+        const legacyHindiFont = fontNames.some(isLegacyHindiFont);
+        const pageQualityResult = legacyHindiFont
+          ? { ...quality, legacyHindi: true, legacyHindiFont: true, fontNames, usable: false }
+          : { ...quality, legacyHindiFont: false, fontNames };
 
         raw.push({
           page: pageNumber,
@@ -687,7 +702,7 @@ export async function extractPdfPagesText(
 
         pageQuality.push({
           page: pageNumber,
-          ...quality
+          ...pageQualityResult
         });
         pageRecorded = true;
 
