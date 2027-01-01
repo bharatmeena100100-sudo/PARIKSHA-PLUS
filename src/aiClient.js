@@ -322,10 +322,10 @@ export function questionPrompt({ examName, mode, examLang, count, context }) {
     mode === "pyq"
       ? "Use exam-like formats such as conceptual, application, statement-based, match/sequence or analytical questions when appropriate for the blueprint and supported by the PDF. Do not introduce outside facts just to imitate an exam."
       : "Use clear direct, conceptual and application questions appropriate to the source material. Use numerical questions only when source context supports the required data/formula.",
-    "Each question must have 4 options unless the exam blueprint explicitly requires 5. Exactly one correct answer. Distractors must be plausible and unambiguous.",
+    "This version supports single-answer MCQs only: each question must have 4 options unless the exam blueprint explicitly requires 5, and exactly one correct option. Do not output MSQ, NAT, multi-select answers, or numeric-answer questions until the test interface explicitly supports them. Distractors must be plausible and unambiguous.",
     "Set sourcePage to the exact PDF page number shown beside the evidence used. Include a short verbatim snippet from that same page. If evidence is insufficient, do not create that question.",
     "Do not claim these are actual previous-year questions. They are new exam-standard practice questions in the requested pattern.",
-    "Return ONLY a JSON array with fields: section, topic, difficulty (easy|moderate|tricky), question, options ([{key,text}]), answer (A/B/C/D/E), explanation, sourcePage, snippet.",
+    "Return ONLY a JSON array with fields: section, topic, difficulty (easy|moderate|tricky), question, options ([{key,text}]), answer (A/B/C/D/E), explanation, sourcePage, snippet, and optional marking ({correct, wrong}) only when exact question-level marks are explicitly supplied by a verified exam blueprint. Never guess or invent marks; otherwise omit marking.",
     "SOURCE CONTEXT:\n" + context
   ].join("\n\n");
 }
