@@ -380,6 +380,24 @@ test("QA review prompts enforce the same Hindi English script policy", () => {
   assert.match(questionReviewPrompt("bi", questions), /Do not use any other language or script/);
 });
 
+test("MCQ validation rejects scripts outside Latin and Devanagari when a language is selected", () => {
+  const base = {
+    question: "भारत की राजधानी कौन सी है?",
+    options: [
+      { key: "A", text: "जयपुर" },
+      { key: "B", text: "दिल्ली" },
+      { key: "C", text: "भोपाल" },
+      { key: "D", text: "लखनऊ" }
+    ],
+    answer: "B",
+    explanation: "नई दिल्ली भारत की राजधानी है।"
+  };
+  assert.equal(validateMcqPayload([base], { examLang: "hi" }).length, 1);
+  assert.equal(validateMcqPayload([{ ...base, question: "ગુજરાતની રાજધાની કઈ છે?" }], { examLang: "hi" }).length, 0);
+  assert.equal(validateMcqPayload([{ ...base, options: base.options.map((item, i) => i === 0 ? { ...item, text: "বাংলা" } : item) }], { examLang: "bi" }).length, 0);
+  assert.equal(validateMcqPayload([{ ...base, explanation: "Столица Индии — Нью-Дели." }], { examLang: "en" }).length, 0);
+});
+
 test("question prompts enforce English Hindi and bilingual output modes", () => {
   const common = { examName: "RAS Pre", mode: "strict", count: 5, context: "[PDF page 1] Source text" };
   assert.match(questionPrompt({ ...common, examLang: "en" }), /Write in English\./);
