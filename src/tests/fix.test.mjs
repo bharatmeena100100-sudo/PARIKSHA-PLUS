@@ -32,7 +32,7 @@ test("429 stops the run: one request per model, no retry loop", async () => {
   globalThis.fetch = async () => { calls++; return { ok: false, status: 429, text: async () => "quota" }; };
   const many = [{ id: "p1", extractedPages: Array.from({ length: 300 }, (_, i) => ({ page: i + 1, text: pdfs[0].extractedPages[0].text })) }];
   const res = await generateMockQuestions({ pdfs: many, count: 15, apiKey: "x".repeat(30), examLang: "bi" });
-  assert.equal(calls, 3);
+  assert.equal(calls, 2);
   assert.equal(res.failures[0].code, "quota");
   assert.equal(res.failures.filter(f => f.code === "not_run").length, res.failures.length - 1);
 });
@@ -47,4 +47,22 @@ test("missing model is reported as 404", async () => {
   const res = await generateMockQuestions({ pdfs, count: 1, apiKey: "x".repeat(30), examLang: "hi" });
   assert.equal(res.failures[0].code, "model");
   assert.match(res.message, /404/);
+});
+
+test("2.5-flash is filtered, 404 is skipped, 503 is retried once, key migrates", async () => {
+  const store = new Map([["pariksha_gemini_models_v1", "gemini-2.5-flash,gemini-2.5-flash-lite"], ["pariksha_byok_key_v1", "k".repeat(30)]]);
+  globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
+  const seen = [];
+  globalThis.fetch = async url => {
+    const model = url.match(/models\/([^:]+)/)[1];
+    seen.push(model);
+    return { ok: false, status: model.endsWith("lite") ? 404 : 503, text: async () => "x" };
+  };
+  await generateMockQuestions({ pdfs, count: 1, apiKey: "x".repeat(30), examLang: "hi" });
+  assert.deepEqual(seen, ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.5-flash"]);
+  assert.equal(store.has("pariksha_gemini_models_v1"), false);
+  const { cache } = await import("../src/cache.js");
+  assert.equal(cache.getByokKey(), "k".repeat(30));
+  assert.equal(store.get("pariksha_gemini_api_key_v1"), "k".repeat(30));
+  delete globalThis.localStorage;
 });
