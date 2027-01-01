@@ -213,8 +213,12 @@ export function normalizeAttemptRecord(record = {}) {
     penaltyApplied: Math.max(0, finiteRecordNumber(record.penaltyApplied, 0)),
     slowFlagCount: Math.max(0, Math.floor(finiteRecordNumber(record.slowFlagCount, 0))),
     weakestTopic: record.weakestTopic || "General",
-    topicBreakdown: Array.isArray(record.topicBreakdown) ? record.topicBreakdown : [],
-    questionReview: Array.isArray(record.questionReview) ? record.questionReview : [],
+    topicBreakdown: Array.isArray(record.topicBreakdown)
+      ? record.topicBreakdown.filter((item) => item && typeof item === "object" && !Array.isArray(item))
+      : [],
+    questionReview: Array.isArray(record.questionReview)
+      ? record.questionReview.filter((item) => item && typeof item === "object" && !Array.isArray(item))
+      : [],
     submittedAt: record.submittedAt || new Date().toISOString()
   };
 }
