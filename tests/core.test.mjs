@@ -196,7 +196,7 @@ test("five-option MCQs accept the fifth option index", () => {
 
 
 test("page quality recognizes readable Unicode scripts without forcing OCR", () => {
-  const gujarati = "ગુજરાત રાજ્યનું ભૂગોળ અને તેની નદીઓ વિશે વિસ્તૃત માહિતી આપવામાં આવી છે.";
+  const gujarati = "ગુજરાત રાજ્યનું ભૂગોળ, તેની મુખ્ય નદીઓ, પર્વતો, જમીન, હવામાન અને કૃષિ વિશે વિસ્તૃત માહિતી આ પાઠમાં આપવામાં આવી છે.";
   const quality = calculatePageQuality(gujarati);
   assert.equal(quality.usable, true);
   assert.equal(quality.legacyHindi, false);
