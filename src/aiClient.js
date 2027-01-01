@@ -229,6 +229,20 @@ function validateBatchPayload(items, batch, examName, examLang) {
 }
 
 
+export function preservesAnswerMapping(original, reviewed) {
+  if (!original || !reviewed) return false;
+  if (questionKey(original.question) !== questionKey(reviewed.question)) return false;
+  if (String(original.answer || "").toUpperCase() !== String(reviewed.answer || "").toUpperCase()) return false;
+  const originalOptions = Array.isArray(original.options) ? original.options : [];
+  const reviewedOptions = Array.isArray(reviewed.options) ? reviewed.options : [];
+  if (originalOptions.length !== reviewedOptions.length) return false;
+  return originalOptions.every(option => {
+    const match = reviewedOptions.find(item => item.key === option.key);
+    return Boolean(match) &&
+      String(match.text || "").normalize("NFC").trim() === String(option.text || "").normalize("NFC").trim();
+  });
+}
+
 export function validateReviewedPayload(items, sourcePages, examName, examLang) {
   if (!Array.isArray(items)) return [];
   const candidates = sourcePages.map(page => ({
@@ -492,9 +506,14 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     }
     if (qaCompleted && reviewedAll.length) {
       const sourceVerifiedReview = validateReviewedPayload(reviewedAll, pages, examName, examLang);
-      // Keep the original source-verified questions if review output loses or changes evidence.
-      if (sourceVerifiedReview.length >= Math.max(1, Math.floor(unique.length * 0.65))) {
-        unique = sourceVerifiedReview;
+      // QA may improve explanations, but it must never silently re-key or rewrite
+      // the options of a question: doing so can change the correct answer.
+      const answerSafeReview = sourceVerifiedReview.filter(reviewed =>
+        unique.some(original => preservesAnswerMapping(original, reviewed))
+      );
+      // Keep original source-verified questions if review loses evidence or changes answer mapping.
+      if (answerSafeReview.length >= Math.max(1, Math.floor(unique.length * 0.65))) {
+        unique = answerSafeReview;
       }
     }
   }
