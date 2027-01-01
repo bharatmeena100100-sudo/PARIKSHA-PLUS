@@ -151,7 +151,7 @@ function validateBatchPayload(items, batch, examName) {
   const candidates = batch.pages.map(page => ({
     pdfId: page.pdfId,
     page: Number(page.page),
-    text: String(page.text || "").replace(/\s+/g, " ").trim().toLowerCase()
+    text: normalizeSourceEvidence(page.text)
   }));
   const result = [];
   for (const raw of items) {
@@ -159,7 +159,7 @@ function validateBatchPayload(items, batch, examName) {
     if (!question) continue;
     const pageNumber = parseSourcePageNumber(question.sourcePage);
     if (pageNumber == null) continue;
-    const snippet = String(question.snippet || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const snippet = normalizeSourceEvidence(question.snippet);
     if (snippet.length < 12) continue;
     // Page numbers can repeat across uploaded PDFs. Never attach a citation to
     // an arbitrary file when the same page/snippet exists in more than one.
@@ -180,7 +180,7 @@ export function validateReviewedPayload(items, sourcePages, examName) {
   const candidates = sourcePages.map(page => ({
     pdfId: String(page.pdfId || ""),
     page: Number(page.page),
-    text: String(page.text || "").replace(/\s+/g, " ").trim().toLowerCase()
+    text: normalizeSourceEvidence(page.text)
   }));
   const result = [];
   for (const raw of items) {
@@ -190,7 +190,7 @@ export function validateReviewedPayload(items, sourcePages, examName) {
     // QA models may omit note_ref even though they preserve sourcePage/snippet.
     // Only constrain by PDF ID when the model explicitly returned one.
     const explicitPdfId = String(raw?.note_ref?.pdf_id || "").trim();
-    const snippet = String(question.snippet || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const snippet = normalizeSourceEvidence(question.snippet);
     if (pageNumber == null || snippet.length < 12) continue;
     const matches = candidates.filter(page =>
       page.page === pageNumber && page.text.includes(snippet) &&
