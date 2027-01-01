@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange } from "../src/pdfEngine.js";
+import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, orderPdfTextItems } from "../src/pdfEngine.js";
 import { validateMcqPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
 
 test("page ranges accept Hindi numerals", () => {
@@ -192,4 +192,41 @@ test("five-option MCQs accept the fifth option index", () => {
   const result = validateMcqPayload([item]);
   assert.equal(result.length, 1);
   assert.equal(result[0].answer, "E");
+});
+
+
+test("page quality recognizes readable Unicode scripts without forcing OCR", () => {
+  const gujarati = "ગુજરાત રાજ્યનું ભૂગોળ અને તેની નદીઓ વિશે વિસ્તૃત માહિતી આપવામાં આવી છે.";
+  const quality = calculatePageQuality(gujarati);
+  assert.equal(quality.usable, true);
+  assert.equal(quality.legacyHindi, false);
+  assert.ok(quality.readableChars >= 40);
+});
+
+test("page quality flags legacy-font Hindi text for OCR review", () => {
+  const quality = calculatePageQuality("ikB~;Øe izeq[k Hkw&foHkkx jktLFkku tyok;q");
+  assert.equal(quality.legacyHindi, true);
+  assert.equal(quality.usable, false);
+});
+
+test("two-column PDF text is read down the left column before the right", () => {
+  const items = [];
+  let streamOrder = 0;
+  for (const [column, x] of [["L", 50], ["R", 350]]) {
+    for (let row = 0; row < 6; row += 1) {
+      items.push({ text: column + (row + 1), x, y: 700 - row * 24, height: 10, streamOrder: streamOrder++ });
+    }
+  }
+  const result = orderPdfTextItems(items, 600);
+  assert.ok(result.columnSplit > 50 && result.columnSplit < 350);
+  assert.deepEqual(result.lines, ["L1", "L2", "L3", "L4", "L5", "L6", "R1", "R2", "R3", "R4", "R5", "R6"]);
+});
+
+test("single-column PDF text keeps top-to-bottom order without a false gutter", () => {
+  const items = Array.from({ length: 12 }, (_, index) => ({
+    text: "Line " + (index + 1), x: 55, y: 760 - index * 22, height: 10, streamOrder: index
+  }));
+  const result = orderPdfTextItems(items, 600);
+  assert.equal(result.columnSplit, null);
+  assert.deepEqual(result.lines, items.map(item => item.text));
 });
