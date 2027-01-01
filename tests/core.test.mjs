@@ -455,6 +455,33 @@ test("MCQ validation rejects scripts outside Latin and Devanagari when a languag
   assert.equal(validateMcqPayload([{ ...base, explanation: "Столица Индии — Нью-Дели." }], { examLang: "en" }).length, 0);
 });
 
+test("MCQ validation enforces the selected language in every question option and explanation", () => {
+  const english = {
+    question: "What is the capital of India?",
+    options: ["Jaipur", "New Delhi", "Bhopal", "Lucknow"],
+    answer: "B",
+    explanation: "New Delhi is the capital of India."
+  };
+  const hindi = {
+    question: "भारत की राजधानी कौन सी है?",
+    options: ["जयपुर", "नई दिल्ली", "भोपाल", "लखनऊ"],
+    answer: "B",
+    explanation: "नई दिल्ली भारत की राजधानी है।"
+  };
+  const bilingual = {
+    question: "भारत की राजधानी क्या है? What is the capital of India?",
+    options: ["जयपुर Jaipur", "नई दिल्ली New Delhi", "भोपाल Bhopal", "लखनऊ Lucknow"],
+    answer: "B",
+    explanation: "नई दिल्ली भारत की राजधानी है। New Delhi is the capital of India."
+  };
+  assert.equal(validateMcqPayload([english], { examLang: "en" }).length, 1);
+  assert.equal(validateMcqPayload([hindi], { examLang: "en" }).length, 0);
+  assert.equal(validateMcqPayload([hindi], { examLang: "hi" }).length, 1);
+  assert.equal(validateMcqPayload([{ ...hindi, explanation: "New Delhi is the capital." }], { examLang: "hi" }).length, 0);
+  assert.equal(validateMcqPayload([bilingual], { examLang: "bi" }).length, 1);
+  assert.equal(validateMcqPayload([{ ...bilingual, options: bilingual.options.map((value, i) => i === 0 ? "जयपुर" : value) }], { examLang: "bi" }).length, 0);
+});
+
 test("question prompts enforce English Hindi and bilingual output modes", () => {
   const common = { examName: "RAS Pre", mode: "strict", count: 5, context: "[PDF page 1] Source text" };
   assert.match(questionPrompt({ ...common, examLang: "en" }), /Write in English\./);
