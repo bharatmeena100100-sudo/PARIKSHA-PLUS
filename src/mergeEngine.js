@@ -21,21 +21,29 @@ export function mergeExtractedPages(pdfs = []) {
   let totalChunks = 0;
   let duplicatesRemoved = 0;
 
-  for (const pdf of Array.isArray(pdfs) ? pdfs : []) {
+  const sourcePdfs = Array.isArray(pdfs) ? pdfs : [];
+  for (let pdfIndex = 0; pdfIndex < sourcePdfs.length; pdfIndex += 1) {
+    const pdf = sourcePdfs[pdfIndex];
     const pages = Array.isArray(pdf?.extractedPages) ? pdf.extractedPages : [];
     const sourceLabel = pdf?.sourceLabel || "PDF";
     const fileName = pdf?.name || "document.pdf";
-    const sourceKey = String(pdf?.id || fileName);
+    // Use a stable ID when available; otherwise keep each uploaded entry isolated.
+    const sourceKey = pdf?.id != null ? String(pdf.id) : "pdf-index-" + pdfIndex;
     if (!seenBySource.has(sourceKey)) seenBySource.set(sourceKey, new Set());
     const seen = seenBySource.get(sourceKey);
 
     for (const p of pages) {
-      const rawText = normalizeText(p?.text || "");
+      // Preserve line boundaries until chunking; collapsing all whitespace first
+      // made the newline branch unreachable and merged unrelated PDF rows.
+      const rawText = String(p?.text || "")
+        .replace(/[“”]/g, '"')
+        .replace(/[‘’]/g, "'")
+        .trim();
       if (!rawText) continue;
 
       const pieces = rawText
         .split(/(?<=[।.!?])\s+|\n+/)
-        .map((s) => s.trim())
+        .map(normalizeText)
         .filter((s) => s.length >= 25);
 
       const chunks = pieces.length ? pieces : [rawText];
