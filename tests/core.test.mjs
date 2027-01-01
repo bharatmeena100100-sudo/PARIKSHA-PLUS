@@ -158,6 +158,23 @@ test("TOC entries are matched to chapter pages, never to the contents page itsel
   assert.deepEqual(chapters.map(item => item.startPage), [3, 12, 24, 36, 48]);
 });
 
+test("TOC matching skips out-of-order mentions and finds the later chapter heading", () => {
+  const pages = [
+    { page: 1, lines: [
+      "विषय सूची",
+      "राजस्थान का परिचय ............... 20",
+      "राजस्थान की भौतिक संरचना ........ 22",
+      "राजस्थान की जलवायु .............. 30"
+    ] },
+    { page: 15, lines: ["राजस्थान की भौतिक संरचना", "पिछले अध्याय का संदर्भ"] },
+    { page: 20, lines: ["राजस्थान का परिचय", "स्थिति और विस्तार"] },
+    { page: 22, lines: ["राजस्थान की भौतिक संरचना", "अरावली पर्वतमाला"] },
+    { page: 30, lines: ["राजस्थान की जलवायु", "वर्षा और तापमान"] }
+  ];
+  const chapters = detectTocChapters(pages, 40);
+  assert.deepEqual(chapters.map(item => item.startPage), [20, 22, 30]);
+});
+
 test("TOC-only pages do not produce false chapter matches", () => {
   const pages = [
     { page: 1, lines: [
