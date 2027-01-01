@@ -103,7 +103,7 @@ function buildQuestionReview(session, thresholdSec = 90) {
     if (isWrong) reasons.push("wrong");
     if (isSkipped) reasons.push("skipped");
     if (isMarked) reasons.push("marked");
-    if (timeSpentSec >= thresholdSec) reasons.push("slow_90s");
+    if (timeSpentSec >= thresholdSec) reasons.push(`slow_${thresholdSec}s`);
     const snippet = cleanSnippet(q.snippet || q.note_ref?.snippet || "");
     return {
       id: q.id,
@@ -513,7 +513,7 @@ async function initApp() {
     const rows = Array.isArray(current.questionReview) ? current.questionReview : [];
     const filtered = rows.filter((r) => {
       if (activeReviewFilter === "mistakes") return r.status === "wrong" || r.status === "skipped" || r.isMarked;
-      if (activeReviewFilter === "slow") return (r.reasons || []).includes("slow_90s");
+      if (activeReviewFilter === "slow") return (r.reasons || []).some((reason) => String(reason).startsWith("slow_"));
       return true;
     });
 
@@ -549,7 +549,7 @@ async function initApp() {
         <p class="mode-sub">Score ${escapeHtml(current.score)} • Correct ${escapeHtml(current.correct)} • Wrong ${escapeHtml(current.wrong)} • Skipped ${escapeHtml(current.unattempted)}</p>
         <div class="filter-row">
           <button type="button" class="filter-pill ${activeReviewFilter === "mistakes" ? "active" : ""}" data-rev-filter="mistakes">Mistakes & Review</button>
-          <button type="button" class="filter-pill ${activeReviewFilter === "slow" ? "active" : ""}" data-rev-filter="slow">90s+ Slow</button>
+          <button type="button" class="filter-pill ${activeReviewFilter === "slow" ? "active" : ""}" data-rev-filter="slow">Slow (threshold)</button>
           <button type="button" class="filter-pill ${activeReviewFilter === "all" ? "active" : ""}" data-rev-filter="all">All (${rows.length})</button>
         </div>
         ${itemsHtml}
@@ -576,7 +576,7 @@ async function initApp() {
     if (!box) return;
     const mistakes = storage.getMistakeNotebook();
     const filtered = mistakes.filter((m) =>
-      activeMistakeFilter === "all" ? true : (m.reasons || []).includes(activeMistakeFilter)
+      activeMistakeFilter === "all" ? true : activeMistakeFilter === "slow" ? (m.reasons || []).some((reason) => String(reason).startsWith("slow_")) : (m.reasons || []).includes(activeMistakeFilter)
     );
 
     const cardsHtml = filtered.length
@@ -609,8 +609,8 @@ async function initApp() {
           !mistakes.length
             ? (lang === "en" ? "No pending mistakes." : "कोई पेंडिंग मिस्टेक नहीं है।")
             : lang === "en"
-              ? `0 ${({ wrong: "wrong", skipped: "skipped", marked: "marked-for-review", slow_90s: "slow (90s+)" })[activeMistakeFilter] || ""} questions in this filter. ${mistakes.length} pending in total.`
-              : `इस फ़िल्टर (${({ wrong: "गलत", skipped: "छोड़े", marked: "रिव्यू", slow_90s: "90s+ धीमे" })[activeMistakeFilter] || ""}) में 0 प्रश्न। कुल ${mistakes.length} पेंडिंग।`
+              ? `0 ${({ wrong: "wrong", skipped: "skipped", marked: "marked-for-review", slow: "slow" })[activeMistakeFilter] || ""} questions in this filter. ${mistakes.length} pending in total.`
+              : `इस फ़िल्टर (${({ wrong: "गलत", skipped: "छोड़े", marked: "रिव्यू", slow: "धीमे" })[activeMistakeFilter] || ""}) में 0 प्रश्न। कुल ${mistakes.length} पेंडिंग।`
         }</p>`;
 
     box.innerHTML = `
@@ -620,7 +620,7 @@ async function initApp() {
           <button type="button" class="filter-pill ${activeMistakeFilter === "all" ? "active" : ""}" data-m-filter="all">All</button>
           <button type="button" class="filter-pill ${activeMistakeFilter === "wrong" ? "active" : ""}" data-m-filter="wrong">Wrong</button>
           <button type="button" class="filter-pill ${activeMistakeFilter === "skipped" ? "active" : ""}" data-m-filter="skipped">Skipped</button>
-          <button type="button" class="filter-pill ${activeMistakeFilter === "slow_90s" ? "active" : ""}" data-m-filter="slow_90s">90s+</button>
+          <button type="button" class="filter-pill ${activeMistakeFilter === "slow" ? "active" : ""}" data-m-filter="slow">Slow</button>
         </div>
         ${cardsHtml}
       </div>`;
