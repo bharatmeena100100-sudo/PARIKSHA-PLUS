@@ -107,6 +107,9 @@ test("strict and PYQ-pattern modes receive distinct grounded instructions", () =
   assert.match(pyq, /NOT actual previous-year questions/);
   assert.match(pyq, /exam-like formats/);
   assert.match(pyq, /Do not introduce outside facts/);
+  assert.match(strict, /single-answer MCQs only/);
+  assert.match(strict, /Do not output MSQ, NAT/);
+  assert.match(strict, /Never guess or invent marks/);
 });
 
 
