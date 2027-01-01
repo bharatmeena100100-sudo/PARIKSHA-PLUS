@@ -9,7 +9,7 @@ import { initRouter } from "./router.js";
 import { MAX_PDFS, createInitialPdfState, addPdfFile, removePdfById, updatePdfRange } from "./pdfEngine.js";
 import { mergeExtractedPages, detectConflicts } from "./mergeEngine.js";
 import { generateMockQuestions, askGemini, normalizeExamLanguage } from "./aiClient.js";
-import { getExamProfile, createTestSession, goToQuestion, selectOption, clearResponse, toggleMarkForReview, tickSession, nextQuestion, getPaletteStatus, buildAttemptAnalytics, formatHms } from "./testEngine.js";
+import { getExamProfile, createTestSession, goToQuestion, selectOption, clearResponse, toggleMarkForReview, tickSession, nextQuestion, getPaletteStatus, buildAttemptAnalytics, formatHms, formatSlowThreshold } from "./testEngine.js";
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -894,7 +894,8 @@ async function initApp() {
     const qSec = Math.max(0, Number(session.questionSec || 0));
     const mm = String(Math.floor(qSec / 60)).padStart(2, "0");
     const ss = String(qSec % 60).padStart(2, "0");
-    const flagSuffix = qSec >= (session.slowThresholdSec || 90) ? " (90s+)" : "";
+    const thresholdLabel = formatSlowThreshold(session.slowThresholdSec);
+    const flagSuffix = qSec >= (session.slowThresholdSec || 90) ? ` (${thresholdLabel})` : "";
     const qSmall = document.getElementById("questionTimerText");
     if (qSmall) qSmall.textContent = `This Q: ${mm}:${ss}${flagSuffix}`;
   }
@@ -917,7 +918,7 @@ async function initApp() {
       markingBadge.textContent = formatMark(shownCorrect) + " / " + formatMark(shownWrong);
     }
 
-    const slowBadge = Number(session.questionSec || 0) >= Number(session.slowThresholdSec || 90) ? " • 90s+" : "";
+    const slowBadge = Number(session.questionSec || 0) >= Number(session.slowThresholdSec || 90) ? " • " + formatSlowThreshold(session.slowThresholdSec) : "";
     const isMarked = Boolean(session.markedForReview?.[q.id]);
     const topStrong = player.querySelector(".topbar strong");
     if (topStrong) {
