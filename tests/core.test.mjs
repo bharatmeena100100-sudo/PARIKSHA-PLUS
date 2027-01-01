@@ -212,20 +212,25 @@ test("front matter pages are excluded from OCR only when body pages exist", () =
 });
 
 test("page ranges accept Hindi numerals", () => {
-  assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12 });
+  assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12, valid: true });
 });
 
 test("page ranges normalize reversed values and clamp to document", () => {
-  assert.deepEqual(parsePageRange("25-8", 20), { start: 8, end: 20 });
+  assert.deepEqual(parsePageRange("25-8", 20), { start: 8, end: 20, valid: true });
 });
 
 test("empty and all-page ranges select the full document", () => {
-  assert.deepEqual(parsePageRange("", 42), { start: 1, end: 42 });
-  assert.deepEqual(parsePageRange("सभी पेज", 42), { start: 1, end: 42 });
+  assert.deepEqual(parsePageRange("", 42), { start: 1, end: 42, valid: true });
+  assert.deepEqual(parsePageRange("All pages", 42), { start: 1, end: 42, valid: true });
+  assert.deepEqual(parsePageRange("सभी पेज", 42), { start: 1, end: 42, valid: true });
+  assert.deepEqual(parsePageRange("Pages 1-20", 42), { start: 1, end: 20, valid: true });
+  assert.deepEqual(parsePageRange("12", 42), { start: 12, end: 12, valid: true });
 });
 
-test("invalid page ranges safely fall back to the full document", () => {
-  assert.deepEqual(parsePageRange("chapter one", 18), { start: 1, end: 18 });
+test("invalid or ambiguous page ranges are rejected instead of silently selecting the full document", () => {
+  for (const value of ["chapter one", "2 abc 9", "1,3,5", "0", "-4", "pages 2 to 8"]) {
+    assert.equal(parsePageRange(value, 18).valid, false, value);
+  }
 });
 
 test("page cleaning preserves meaningful Hindi and Unicode text", () => {
