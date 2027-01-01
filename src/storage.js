@@ -280,7 +280,7 @@ export function upsertMistakesFromSession(session, analytics, testMeta = {}) {
       snippet: q.snippet || "",
       note_ref: q.note_ref || { page_no: q.sourcePage || "", snippet: q.snippet || "" },
       reasons,
-      timeSpentSec: Number(flaggedMap.get(q.id) ?? session.questionTimes?.[q.id] ?? 0),
+      timeSpentSec: Math.max(0, finiteRecordNumber(flaggedMap.get(q.id) ?? session.questionTimes?.[q.id], 0)),
       repeatCount: Number(prev?.repeatCount || 0) + 1,
       updatedAt: new Date().toISOString()
     });
