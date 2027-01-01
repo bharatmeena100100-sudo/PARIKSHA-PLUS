@@ -288,21 +288,29 @@ export function buildCoverageBatches(pages, requestedCount) {
       Math.floor(i * requestedCount / batchCount);
     if (!selected.length || count <= 0) continue;
 
-    // Bound prompt size while retaining a labelled evidence excerpt from
-    // every page, including when a user requests only one or two questions.
-    const perPageBudget = Math.max(100, Math.floor(56000 / selected.length));
-    const context = selected.map(p => {
-      let excerpt = p.text;
+    // Keep the complete labelled context within a hard character budget.
+    // The old 100-character minimum per page could exceed the budget badly
+    // when one question was requested from a very large PDF.
+    const labels = selected.map(p => "[" + p.label + " | PDF page " + p.page + "] ");
+    const separatorBudget = Math.max(0, (selected.length - 1) * 2);
+    const labelBudget = labels.reduce((sum, label) => sum + label.length, 0);
+    const textBudget = Math.max(0, 56000 - separatorBudget - labelBudget);
+    const perPageBudget = Math.floor(textBudget / selected.length);
+    const context = selected.map((p, index) => {
+      const excerpt = String(p.text || "");
+      let boundedExcerpt = excerpt;
       if (excerpt.length > perPageBudget) {
-        const firstSize = Math.ceil(perPageBudget * 0.55);
-        const middleSize = Math.floor(perPageBudget * 0.25);
-        const lastSize = perPageBudget - firstSize - middleSize;
-        const middleStart = Math.max(firstSize, Math.floor((excerpt.length - middleSize) / 2));
-        excerpt = excerpt.slice(0, firstSize) + " … " +
-          excerpt.slice(middleStart, middleStart + middleSize) + " … " +
-          excerpt.slice(-lastSize);
+        if (perPageBudget < 40) {
+          boundedExcerpt = excerpt.slice(0, perPageBudget);
+        } else {
+          const marker = " … ";
+          const contentBudget = Math.max(0, perPageBudget - marker.length * 2);
+          const firstSize = Math.ceil(contentBudget * 0.6);
+          const lastSize = contentBudget - firstSize;
+          boundedExcerpt = excerpt.slice(0, firstSize) + marker + excerpt.slice(-lastSize);
+        }
       }
-      return "[" + p.label + " | PDF page " + p.page + "] " + excerpt;
+      return labels[index] + boundedExcerpt;
     }).join("\n\n");
     batches.push({ context, count, pages: selected });
   }
