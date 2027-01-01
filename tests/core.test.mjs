@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
 import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
-import { createTestSession, selectOption, buildAttemptAnalytics } from "../src/testEngine.js";
+import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
 
 test("page ranges accept Hindi numerals", () => {
   assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12 });
@@ -403,6 +403,31 @@ test("attempt analytics revalidates tampered positive penalties", () => {
   });
   assert.equal(result.score, 0.67);
   assert.equal(result.penaltyApplied, 0.33);
+});
+
+test("CBT timing ignores invalid or negative stored time values", () => {
+  const base = createTestSession([
+    { id: "q1", answer: "A", options: [{ key: "A" }, { key: "B" }] },
+    { id: "q2", answer: "B", options: [{ key: "A" }, { key: "B" }] }
+  ]);
+  const corrupted = {
+    ...base,
+    questionSec: Infinity,
+    questionTimes: { q1: NaN, q2: -50 }
+  };
+  const ticked = tickSession(corrupted, 2);
+  assert.equal(ticked.questionSec, 2);
+  assert.equal(ticked.questionTimes.q1, 2);
+  assert.equal(ticked.questionTimes.q2, -50);
+  const moved = goToQuestion(ticked, 1);
+  assert.equal(moved.questionSec, 0);
+  const result = buildAttemptAnalytics({
+    ...moved,
+    questionSec: NaN,
+    questionTimes: { q1: Infinity, q2: -10 }
+  });
+  assert.equal(result.flaggedQuestions.length, 0);
+  assert.equal(result.topicBreakdown[0].timeSec, 0);
 });
 
 test("answer selection ignores keys not present in the question", () => {
