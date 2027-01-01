@@ -395,7 +395,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
       if (typeof onProgress === "function") onProgress({ stage: "quality-review", current: Math.floor(offset / 35) + 1, total: Math.ceil(unique.length / 35) });
       const slice = unique.slice(offset, offset + 35);
       const qaPrompt = [
-        "Review these exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Return only a JSON array in the same schema.",
+        "Review these exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Preserve the requested language exactly: " + (({ en: "English only", hi: "Hindi in Unicode Devanagari only", bi: "bilingual Hindi and English in every question, option and explanation" })[examLang] || "English only") + ". Do not translate Hindi to another Indian language or switch to an unrelated script. Return only a JSON array in the same schema.",
         JSON.stringify(slice)
       ].join("\n\n");
       const qa = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.05 });
