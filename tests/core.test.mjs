@@ -250,6 +250,21 @@ test("MCQ validation preserves explicit option keys instead of remapping shuffle
   assert.equal(result[0].answer, "A");
 });
 
+test("numeric answer indexes follow shuffled option positions and preserve their keys", () => {
+  const result = validateMcqPayload([{
+    question: "क्रम बदले हुए विकल्पों में सही उत्तर कौन-सा है?",
+    options: [
+      { key: "C", text: "तीसरा" },
+      { key: "A", text: "पहला" },
+      { key: "D", text: "चौथा" },
+      { key: "B", text: "दूसरा" }
+    ],
+    answer_index: 0
+  }]);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].answer, "C");
+});
+
 test("MCQ validation rejects partially keyed or duplicate option keys", () => {
   const base = {
     question: "अमान्य कुंजी वाला प्रश्न कौन-सा है?",
