@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
 import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
+import { registerBlueprint, getBlueprint } from "../src/examBlueprint.js";
+import { createTestSession, selectOption, buildAttemptAnalytics } from "../src/testEngine.js";
 
 test("page ranges accept Hindi numerals", () => {
   assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12 });
@@ -295,6 +297,56 @@ test("five-option MCQs accept the fifth option index", () => {
   assert.equal(result[0].answer, "E");
 });
 
+
+test("exam blueprints replace invalid marks and clamp penalties and timing", () => {
+  const bp = registerBlueprint("Custom scoring validation", {
+    durationSec: Infinity,
+    slowThresholdSec: NaN,
+    marking: { correct: -2, wrong: 0.5 },
+    unattemptedPenalty: 2,
+    skipPenalty: NaN,
+    difficultyMix: { easy: 140, moderate: -5, tricky: NaN }
+  });
+  assert.equal(bp.durationSec, 7200);
+  assert.equal(bp.slowThresholdSec, 90);
+  assert.equal(bp.marking.correct, 1);
+  assert.equal(bp.marking.wrong, -1 / 3);
+  assert.equal(bp.unattemptedPenalty, 0);
+  assert.equal(bp.skipPenalty, 0);
+  assert.deepEqual(bp.difficultyMix, { easy: 100, moderate: 0, tricky: 25 });
+  assert.equal(getBlueprint("Custom scoring validation").verified, false);
+});
+
+test("session scoring safely handles invalid marks and skipped answers", () => {
+  const questions = [
+    { id: "q1", topic: "A", answer: "A", options: [{ key: "A" }, { key: "B" }] },
+    { id: "q2", topic: "A", answer: "A", options: [{ key: "A" }, { key: "B" }] },
+    { id: "q3", topic: "B", answer: "A", options: [{ key: "A" }, { key: "E" }] }
+  ];
+  const session = createTestSession(questions, {
+    correct: Infinity, wrong: NaN, unattempted: 4, skipped: -0.25
+  }, { durationSec: Infinity, slowThresholdSec: NaN, skipKey: "E" });
+  assert.equal(session.durationSec, 900);
+  assert.deepEqual(session.marking, { correct: 1, wrong: -1 / 3, unattempted: 0, skipped: -0.25 });
+  const answered = selectOption(session, "q1", "A");
+  const wrong = selectOption(answered, "q2", "B");
+  const skipped = selectOption(wrong, "q3", "E");
+  const result = buildAttemptAnalytics(skipped);
+  assert.equal(result.correct, 1);
+  assert.equal(result.wrong, 1);
+  assert.equal(result.unattempted, 1);
+  assert.equal(result.score, 1 / 3);
+  assert.equal(result.penaltyApplied, 0.58);
+});
+
+test("answer selection ignores keys not present in the question", () => {
+  const session = createTestSession([{
+    id: "q1", answer: "A", options: [{ key: "A" }, { key: "B" }]
+  }]);
+  const unchanged = selectOption(session, "q1", "Z");
+  assert.equal(unchanged, session);
+  assert.deepEqual(session.answers, {});
+});
 
 test("page quality recognizes readable Unicode scripts without forcing OCR", () => {
   const gujarati = "ગુજરાત રાજ્યનું ભૂગોળ, તેની મુખ્ય નદીઓ, પર્વતો, જમીન, હવામાન અને કૃષિ વિશે વિસ્તૃત માહિતી આ પાઠમાં આપવામાં આવી છે.";
