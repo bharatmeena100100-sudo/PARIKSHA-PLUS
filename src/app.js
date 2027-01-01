@@ -10,6 +10,7 @@ import { MAX_PDFS, getChapterSkipInfo, createInitialPdfState, addPdfFile, remove
 import { mergeExtractedPages, detectConflicts } from "./mergeEngine.js";
 import { generateMockQuestions, askGemini, normalizeExamLanguage } from "./aiClient.js";
 import { getExamProfile, createTestSession, goToQuestion, selectOption, clearResponse, toggleMarkForReview, tickSession, nextQuestion, getPaletteStatus, buildAttemptAnalytics, formatHms, formatSlowThreshold } from "./testEngine.js";
+import { getOtpEndpoint, setOtpEndpoint, requestEmailOtp, verifyEmailOtp } from "./otpClient.js";
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -41,7 +42,6 @@ function formatBilingualHtml(value, format = (text) => text) {
   const whole = splitBilingual(value);
   const lines = String(value ?? "").split(/\r?\n/);
   const pairs = lines.map(splitBilingual);
-  // Statement / Assertion questions carry one pair per line.
   if (pairs.filter(Boolean).length > 1) {
     return `<span style="display:block">${lines.map((line, i) => `<span style="display:block;margin-top:6px">${pairs[i] ? block(pairs[i]) : formatMultilineHtml(line)}</span>`).join("")}</span>`;
   }
@@ -211,6 +211,8 @@ async function initApp() {
   let pendingLaunch = null;
   let timerId = null;
   let blueprint = getBlueprint(exam);
+  let otpVerifiedEmail = "";
+  let otpVerificationToken = "";
 
   let blueprintReady;
   function loadBlueprint() {
@@ -255,6 +257,8 @@ async function initApp() {
   const saveKeyBtn = document.getElementById("saveKeyBtn");
   const clearKeyBtn = document.getElementById("clearKeyBtn");
   const authSheet = document.getElementById("authSheet");
+  const entryGate = document.getElementById("entryGate");
+  const gateStatusText = document.getElementById("gateStatusText");
   const preExamSheet = document.getElementById("preExamSheet");
   const authStatusText = document.getElementById("authStatusText");
   const cloudSyncBadge = document.getElementById("cloudSyncBadge");
@@ -274,24 +278,51 @@ async function initApp() {
     syncCloudNow();
   });
 
+  function isGuestSession() {
+    return !currentUser && cache.get("pariksha_guest_mode", false) === true;
+  }
+
+  function setGateStatus(msg) {
+    if (gateStatusText) gateStatusText.textContent = msg || "";
+  }
+
+  function syncGateVisibility() {
+    if (!entryGate) return;
+    const shouldShowGate = !currentUser && !isGuestSession();
+    entryGate.classList.toggle("open", shouldShowGate);
+    entryGate.classList.toggle("hidden", !shouldShowGate);
+  }
+
   function updateAuthUi(user) {
     currentUser = user || null;
+    if (currentUser) {
+      cache.set("pariksha_guest_mode", false);
+    }
     if (authStatusText) {
       authStatusText.textContent = currentUser
         ? `Signed in: ${currentUser.email || currentUser.uid}`
-        : fb
-          ? "Signed out (Local mode)"
-          : "Firebase module not found (Local mode)";
+        : isGuestSession()
+          ? "Guest mode (Cloud sync disabled)"
+          : fb
+            ? "Signed out (Local mode)"
+            : "Firebase module not found (Local mode)";
     }
     if (cloudSyncBadge) {
       cloudSyncBadge.textContent = currentUser
         ? `Cloud Sync Active (Firestore users/${currentUser.uid}): ${currentUser.email || currentUser.uid}`
-        : "Storage: IndexedDB (pariksha_v2) + Local only (Login to sync)";
+        : isGuestSession()
+          ? "Guest Mode: डेटा क्लाउड पर स्टोर नहीं होगा (Account & Sync से लॉगिन/रजिस्टर करें)"
+          : "Storage: IndexedDB (pariksha_v2) + Local only (Login to sync)";
     }
+    const openAuthBtn = document.getElementById("openAuthBtn");
+    if (openAuthBtn) {
+      openAuthBtn.textContent = currentUser ? "Account Settings" : "Create Account / Login";
+    }
+    syncGateVisibility();
   }
 
   async function syncCloudNow() {
-    if (!currentUser || !fb?.pushCloudSnapshot || storage.getScope() !== currentUser.uid) return;
+    if (!currentUser || isGuestSession() || !fb?.pushCloudSnapshot || storage.getScope() !== currentUser.uid) return;
     try {
       await fb.pushCloudSnapshot(currentUser.uid, {
         prefs: { id: "prefs", lang, theme, exam, mode, packSize, examLang: examLang.value },
@@ -305,6 +336,85 @@ async function initApp() {
       console.warn("Cloud sync failed:", err);
     }
   }
+
+  // Entry Gate tabs & actions
+  const gateTabSignup = document.getElementById("gateTabSignup");
+  const gateTabLogin = document.getElementById("gateTabLogin");
+  const gateSignupBox = document.getElementById("gateSignupBox");
+  const gateLoginBox = document.getElementById("gateLoginBox");
+
+  gateTabSignup?.addEventListener("click", () => {
+    gateTabSignup.classList.add("active");
+    gateTabLogin?.classList.remove("active");
+    gateSignupBox?.classList.remove("hidden");
+    gateLoginBox?.classList.add("hidden");
+    setGateStatus("");
+  });
+
+  gateTabLogin?.addEventListener("click", () => {
+    gateTabLogin.classList.add("active");
+    gateTabSignup?.classList.remove("active");
+    gateLoginBox?.classList.remove("hidden");
+    gateSignupBox?.classList.add("hidden");
+    setGateStatus("");
+  });
+
+  document.getElementById("guestEntryBtn")?.addEventListener("click", () => {
+    cache.set("pariksha_guest_mode", true);
+    updateAuthUi(null);
+  });
+
+  document.getElementById("sendOtpBtn")?.addEventListener("click", async () => {
+    const email = document.getElementById("gateEmailInput")?.value?.trim() || "";
+    try {
+      setGateStatus("OTP भेजा जा रहा है...");
+      await requestEmailOtp(email);
+      otpVerifiedEmail = "";
+      otpVerificationToken = "";
+      setGateStatus(`OTP ${email} पर भेज दिया गया है।`);
+    } catch (err) {
+      setGateStatus(err?.message || "OTP भेजने में समस्या आई।");
+    }
+  });
+
+  document.getElementById("verifyOtpSignupBtn")?.addEventListener("click", async () => {
+    if (!fb?.signupEmail) return setGateStatus("Firebase signup उपलब्ध नहीं है।");
+    const email = document.getElementById("gateEmailInput")?.value?.trim() || "";
+    const pass = document.getElementById("gatePassInput")?.value || "";
+    const code = document.getElementById("gateOtpInput")?.value?.trim() || "";
+    if (pass.length < 6) return setGateStatus("Password कम से कम 6 अक्षरों का होना चाहिए।");
+    try {
+      setGateStatus("OTP वेरिफ़ाई किया जा रहा है...");
+      const verified = await verifyEmailOtp(email, code);
+      if (!verified?.verified) return setGateStatus("OTP मान्य नहीं है।");
+      otpVerifiedEmail = email.toLowerCase();
+      otpVerificationToken = verified.token || "verified";
+      if (!otpVerificationToken) return setGateStatus("OTP verification token नहीं मिला।");
+      setGateStatus("अकाउंट बनाया जा रहा है...");
+      const user = await fb.signupEmail(email, pass);
+      cache.set("pariksha_guest_mode", false);
+      updateAuthUi(user);
+      await syncCloudNow();
+      setGateStatus("");
+    } catch (err) {
+      setGateStatus(err?.message || "Sign up पूरा नहीं हो सका।");
+    }
+  });
+
+  document.getElementById("gateLoginBtn")?.addEventListener("click", async () => {
+    if (!fb?.loginEmail) return setGateStatus("Firebase login उपलब्ध नहीं है।");
+    const email = document.getElementById("gateLoginEmailInput")?.value?.trim() || "";
+    const pass = document.getElementById("gateLoginPassInput")?.value || "";
+    try {
+      setGateStatus("लॉगिन हो रहा है...");
+      const user = await fb.loginEmail(email, pass);
+      cache.set("pariksha_guest_mode", false);
+      updateAuthUi(user);
+      setGateStatus("");
+    } catch (err) {
+      setGateStatus(err?.message || "Login failed");
+    }
+  });
 
   function buildSessionForQuestions(questions, testId = null, testPackSize = packSize) {
     const profile = activeProfile();
@@ -1541,7 +1651,9 @@ async function initApp() {
 
   document.getElementById("logoutBtn")?.addEventListener("click", async () => {
     if (fb?.logoutUser) await fb.logoutUser();
+    cache.set("pariksha_guest_mode", false);
     updateAuthUi(null);
+    authSheet?.classList.remove("open");
   });
 
   if (fb?.watchAuthState) {
@@ -1558,7 +1670,7 @@ async function initApp() {
         window.location.reload();
         return;
       }
-      if (!user) return;
+      if (!user || isGuestSession()) return;
       try {
         const cloud = await fb.pullCloudSnapshot(user.uid);
         storage.importBackup(cloud);
@@ -1583,11 +1695,17 @@ async function initApp() {
     updateAuthUi(null);
   }
 
+  // Expose helper in localStorage if endpoint was pre-set externally
+  if (!getOtpEndpoint() && typeof window.__PARIKSHA_OTP_ENDPOINT__ === "string") {
+    setOtpEndpoint(window.__PARIKSHA_OTP_ENDPOINT__);
+  }
+
   applyTheme(theme);
   applyLang(lang);
   applyExam(exam);
   applyMode(mode);
   applyPackSize(packSize);
+  updateAuthUi(currentUser);
   renderPdfList();
   renderNotesSummary();
   renderCustomTests();
