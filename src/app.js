@@ -1323,7 +1323,7 @@ async function initApp() {
         return;
       }
       fb.saveFirebaseConfig(parsed);
-      window.alert(tr("Firebase config सेव हो गया। Firebase को सक्रिय करने के लिए ऐप अब रीफ़्रेश होगा। रीफ़्रेश के बाद Login/Sign Up करें।", lang));
+      window.alert(tr("Firebase config saved. The app will now reload to activate Firebase. Log in / sign up after reload. / Firebase config सेव हो गया। Firebase सक्रिय करने के लिए ऐप रीफ़्रेश होगा। रीफ़्रेश के बाद Login / Sign Up करें।", lang));
       // Firebase auth watching is initialized during app startup. If the user
       // adds or changes config later in this session, reload so the watcher
       // and cached Firebase services are created with the saved config.
