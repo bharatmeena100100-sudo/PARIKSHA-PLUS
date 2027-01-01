@@ -569,17 +569,44 @@ export function orderPdfTextItems(positionedItems, pageWidth) {
     line.items.push(item);
   }
 
-  const normalizeLine = line => {
+  const cellGap = Math.max(18, pageWidth * 0.03);
+  const preparedLines = lineBuckets.map(line => {
     const items = line.items.sort((a, b) => a.x - b.x || a.streamOrder - b.streamOrder);
-    // Preserve obvious multi-cell rows as delimited text. A separator is only
-    // inserted when a line has at least three positioned cells and a visibly
-    // wide horizontal gap; ordinary sentence fragments remain space-joined.
-    const cellGap = Math.max(18, pageWidth * 0.03);
     const gaps = items.slice(1).map((item, index) => item.x - (
       items[index].x + Math.max(0, Number(items[index].width) || 0)
     ));
-    const tableLike = pageWidth > 0 && items.length >= 3 &&
-      gaps.some(gap => gap >= cellGap);
+    return { ...line, items, gaps };
+  });
+
+  // Two-column table rows often contain only two text items. Detect those
+  // conservatively by requiring the second-cell x position to align across
+  // multiple separate rows; a single wide gap in prose is not enough.
+  const alignedCellStarts = [];
+  for (const line of preparedLines) {
+    if (line.items.length !== 2) continue;
+    if (line.gaps[0] < cellGap) continue;
+    alignedCellStarts.push(line.items[1].x);
+  }
+  const alignmentTolerance = Math.max(10, pageWidth * 0.02);
+  const repeatedCellStarts = alignedCellStarts.filter((x, index, values) =>
+    values.some((other, otherIndex) =>
+      otherIndex !== index && Math.abs(other - x) <= alignmentTolerance
+    )
+  );
+  const alignedTableStart = repeatedCellStarts.length >= 2
+    ? repeatedCellStarts.reduce((sum, x) => sum + x, 0) / repeatedCellStarts.length
+    : null;
+
+  const lines = preparedLines.map(line => {
+    const { items, gaps } = line;
+    const hasAlignedSecondCell = alignedTableStart !== null &&
+      items.length === 2 &&
+      gaps[0] >= cellGap &&
+      Math.abs(items[1].x - alignedTableStart) <= alignmentTolerance;
+    const tableLike = pageWidth > 0 && (
+      (items.length >= 3 && gaps.some(gap => gap >= cellGap)) ||
+      hasAlignedSecondCell
+    );
     let text = "";
     items.forEach((item, index) => {
       if (index) text += tableLike && gaps[index - 1] >= cellGap ? " | " : " ";
@@ -590,8 +617,7 @@ export function orderPdfTextItems(positionedItems, pageWidth) {
       text: text.replace(/\s+/g, " ").trim(),
       tableLike
     };
-  };
-  const lines = lineBuckets.map(normalizeLine).filter(line => line.text);
+  }).filter(line => line.text);
   let orderedLines;
 
   if (columnSplit === null) {
