@@ -379,6 +379,20 @@ test("coverage batching handles empty input safely", () => {
   assert.deepEqual(buildCoverageBatches([], 20), []);
 });
 
+test("one-question batches keep very large PDF context within the hard prompt budget", () => {
+  const pages = Array.from({ length: 700 }, (_, index) => ({
+    pdfId: "large", label: "Large PDF", page: index + 1,
+    text: ("यह पृष्ठ " + (index + 1) + " राजस्थान के महत्वपूर्ण तथ्यों का विस्तृत विवरण है। ").repeat(20)
+  }));
+  const batches = buildCoverageBatches(pages, 1);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].count, 1);
+  assert.equal(batches[0].pages.length, pages.length);
+  assert.ok(batches[0].context.length <= 56000);
+  assert.match(batches[0].context, /PDF page 1/);
+  assert.match(batches[0].context, /PDF page 700/);
+});
+
 
 test("exam language preference accepts only English Hindi or bilingual modes", () => {
   assert.equal(normalizeExamLanguage("en"), "en");
