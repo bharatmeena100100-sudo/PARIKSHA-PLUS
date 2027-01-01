@@ -10,8 +10,8 @@ function fingerprintChunk(text) {
   return normalizeText(text)
     .normalize("NFC")
     .toLocaleLowerCase()
-    .replace(/[^\\p{L}\\p{N}\\s]/gu, " ")
-    .replace(/\\s+/g, " ")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
