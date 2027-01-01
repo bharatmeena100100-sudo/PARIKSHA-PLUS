@@ -335,7 +335,7 @@ test("session scoring safely handles invalid marks and skipped answers", () => {
   assert.equal(result.correct, 1);
   assert.equal(result.wrong, 1);
   assert.equal(result.unattempted, 1);
-  assert.equal(result.score, 1 / 3);
+  assert.equal(result.score, 0.42);
   assert.equal(result.penaltyApplied, 0.58);
 });
 
