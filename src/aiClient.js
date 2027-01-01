@@ -327,8 +327,16 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.2 }) {
   return { ok: false, authError: false, message: lastError };
 }
 
-function getQuestionLanguageInstruction(examLang) {
+export function getQuestionLanguageInstruction(examLang) {
   return ({ en: "English", hi: "Hindi in Unicode Devanagari", bi: "both Hindi and English for every question, option and explanation" })[examLang] || "English";
+}
+
+export function getQuestionLanguagePolicy(examLang) {
+  return ({
+    en: "Output English only in Latin script. Do not use Hindi or any other language or script.",
+    hi: "Output Hindi only in Unicode Devanagari. Do not use English or any other Indian language or script.",
+    bi: "Output only Hindi in Unicode Devanagari and English in Latin script. Every question, every option and every explanation must include both languages. Do not use any other language or script."
+  })[examLang] || "Output English only in Latin script. Do not use any other language or script.";
 }
 
 export function questionPrompt({ examName, mode, examLang, count, context }) {
@@ -340,6 +348,7 @@ export function questionPrompt({ examName, mode, examLang, count, context }) {
       : "Mode: Strict PDF-based practice. Create " + count + " original questions directly testing the concepts, facts and explanations in the supplied PDF pages; prioritize precise source-grounded coverage over imitation of an exam pattern.",
     buildBlueprintPromptContext(examName),
     "Write in " + language + ".",
+    getQuestionLanguagePolicy(examLang),
     "Use only facts and concepts supported by the supplied source context. Do not invent facts, dates, values, standards, formulas or answer keys.",
     "Test subject knowledge, not the PDF, its page numbers, institute, syllabus, index, headings or promotional material.",
     mode === "pyq"
