@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHeadingChapters, detectTocChapters, detectOutlineChapters, finalizeChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
-import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, normalizeExamLanguage, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
+import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, questionReviewPrompt, normalizeExamLanguage, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
 import { normalizeAttemptRecord } from "../src/storage.js";
@@ -370,6 +370,14 @@ test("exam language preference accepts only English Hindi or bilingual modes", (
   assert.equal(normalizeExamLanguage("gu"), "en");
   assert.equal(normalizeExamLanguage(""), "en");
   assert.equal(normalizeExamLanguage(null), "en");
+});
+
+test("QA review prompts enforce the same Hindi English script policy", () => {
+  const questions = [{ question: "sample" }];
+  assert.match(questionReviewPrompt("en", questions), /English only in Latin script/);
+  assert.match(questionReviewPrompt("hi", questions), /Hindi only in Unicode Devanagari/);
+  assert.match(questionReviewPrompt("bi", questions), /Every question, every option and every explanation must include both languages/);
+  assert.match(questionReviewPrompt("bi", questions), /Do not use any other language or script/);
 });
 
 test("question prompts enforce English Hindi and bilingual output modes", () => {
