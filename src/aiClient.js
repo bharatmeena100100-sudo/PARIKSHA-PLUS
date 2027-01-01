@@ -50,7 +50,7 @@ function normalizeOptions(raw) {
 }
 
 function normalizeAnswer(raw, options, isIndex = false) {
-  if (isIndex) {
+  if (isIndex || typeof raw === "number") {
     // answer_index is explicitly zero-based and follows the supplied option
     // array, including when its visible letter keys are shuffled.
     if (raw == null || (typeof raw === "string" && !raw.trim())) return "";
