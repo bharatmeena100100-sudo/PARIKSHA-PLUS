@@ -99,13 +99,14 @@ function hasUnsupportedQuestionScript(value) {
   return false;
 }
 
-function followsQuestionLanguage(value, examLang) {
+function followsQuestionLanguage(value, examLang, allowLanguageNeutral = false) {
   const text = String(value || "");
   const hasLatin = /\p{Script=Latin}/u.test(text);
   const hasDevanagari = /\p{Script=Devanagari}/u.test(text);
   if (examLang === "en") return !hasDevanagari;
   if (examLang === "hi") return !hasLatin;
-  if (examLang === "bi") return hasLatin && hasDevanagari;
+  if (examLang === "bi") return (hasLatin && hasDevanagari) ||
+    (allowLanguageNeutral && !hasLatin && !hasDevanagari);
   return true;
 }
 
@@ -135,7 +136,7 @@ function normalizeQuestion(q, fallback = {}) {
     // question, option and explanation, including generated fallbacks.
     if (!followsQuestionLanguage(q.question, examLang) ||
         !followsQuestionLanguage(explanation, examLang) ||
-        !options.every(option => followsQuestionLanguage(option.text, examLang))) return null;
+        !options.every(option => followsQuestionLanguage(option.text, examLang, true))) return null;
   }
   const answer = q.answer != null
     ? normalizeAnswer(q.answer, options)
@@ -395,7 +396,7 @@ export function getQuestionLanguagePolicy(examLang) {
   return ({
     en: "Output English only in Latin script. Do not use Hindi or any other language or script.",
     hi: "Output Hindi only in Unicode Devanagari. Do not use English or any other Indian language or script.",
-    bi: "Output only Hindi in Unicode Devanagari and English in Latin script. Every question, every option and every explanation must include both languages. Do not use any other language or script."
+    bi: "Output only Hindi in Unicode Devanagari and English in Latin script. Every question and explanation must include both languages. Write options in both languages where they contain words; language-neutral numbers, mathematical expressions and symbols may remain unchanged. Do not use any other language or script."
   })[normalizeExamLanguage(examLang)];
 }
 
