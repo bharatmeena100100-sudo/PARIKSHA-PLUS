@@ -105,8 +105,14 @@ function followsQuestionLanguage(value, examLang, allowLanguageNeutral = false) 
   const hasDevanagari = /\p{Script=Devanagari}/u.test(text);
   if (examLang === "en") return !hasDevanagari;
   if (examLang === "hi") return !hasLatin;
-  if (examLang === "bi") return (hasLatin && hasDevanagari) ||
-    (allowLanguageNeutral && !hasLatin && !hasDevanagari);
+  if (examLang === "bi") {
+    const mathematicalExpression = allowLanguageNeutral &&
+      /[0-9०-९²³⁴⁵⁶⁷⁸⁹+−×÷=<>≤≥√∑∫^_]/u.test(text) &&
+      !/[^\p{L}\p{N}\s.,%+\-−×÷=<>≤≥()[\]{}_√∑∫]/u.test(text);
+    return (hasLatin && hasDevanagari) ||
+      (allowLanguageNeutral && !hasLatin && !hasDevanagari) ||
+      mathematicalExpression;
+  }
   return true;
 }
 
