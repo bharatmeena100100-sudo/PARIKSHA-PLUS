@@ -232,9 +232,13 @@ export function detectTocChapters(rawPages, totalPages) {
   for (const page of rawPages) {
     if (page.page > tocPageLimit) continue;
     for (const rawLine of page.lines) {
-      const line = String(rawLine || "").replace(/\s+/g, " ").trim();
-      const match = line.match(/^(.{3,100}?)\s*(?:\.{2,}|…{2,}|\s{2,})\s*([०-९\d]{1,4})\s*$/);
-      const simpleMatch = match || line.match(/^(.{3,90}?)\s+([०-९\d]{1,4})\s*$/);
+      // Keep alignment whitespace: collapsing it before matching made the
+      // two-column TOC separator branch impossible to reach.
+      const line = String(rawLine || "").trim();
+      const match = line.match(/^(.{3,100}?)\s*(?:\.{2,}|…{2,})\s*([०-९\d]{1,4})\s*$/);
+      // Without dotted leaders, require an actual aligned gap before the page
+      // number so an ordinary sentence ending in a year is not a TOC entry.
+      const simpleMatch = match || line.match(/^(.{3,90}?)\s{2,}([०-९\d]{1,4})\s*$/);
       if (!simpleMatch) continue;
 
       const title = simpleMatch[1]
