@@ -473,6 +473,21 @@ test("TOC matching skips out-of-order mentions and finds the later chapter headi
   assert.deepEqual(chapters.map(item => item.startPage), [20, 22, 30]);
 });
 
+test("TOC titles match explicit chapter-prefixed heading lines", () => {
+  const pages = [
+    { page: 1, lines: [
+      "विषय सूची",
+      "राजस्थान का परिचय ............... 3",
+      "राजस्थान की भौतिक संरचना ........ 5",
+      "राजस्थान की जलवायु .............. 7"
+    ] },
+    { page: 3, lines: ["अध्याय 1 : राजस्थान का परिचय", "स्थिति और विस्तार"] },
+    { page: 5, lines: ["अध्याय 2 : राजस्थान की भौतिक संरचना", "अरावली पर्वतमाला"] },
+    { page: 7, lines: ["अध्याय 3 : राजस्थान की जलवायु", "वर्षा और तापमान"] }
+  ];
+  assert.deepEqual(detectTocChapters(pages, 10).map(item => item.startPage), [3, 5, 7]);
+});
+
 test("TOC titles mentioned inside body paragraphs are not chapter boundaries", () => {
   const pages = [
     { page: 1, lines: [
