@@ -56,8 +56,8 @@ export function createTestSession(questions, marking = {}, meta = {}) {
 function flushCurrentQuestionTime(session) {
   const cur = session.questions?.[session.index];
   if (!cur?.id) return session.questionTimes || {};
-  const prev = Number(session.questionTimes?.[cur.id] || 0);
-  const spent = Math.max(prev, Number(session.questionSec || 0));
+  const prev = Math.max(0, finiteNumber(session.questionTimes?.[cur.id], 0));
+  const spent = Math.max(prev, Math.max(0, finiteNumber(session.questionSec, 0)));
   return { ...(session.questionTimes || {}), [cur.id]: spent };
 }
 
@@ -71,7 +71,7 @@ export function goToQuestion(session, targetIndex) {
     ...session,
     index: clamped,
     questionTimes,
-    questionSec: Number(questionTimes[targetQ?.id] || 0),
+    questionSec: Math.max(0, finiteNumber(questionTimes[targetQ?.id], 0)),
     visited: { ...(session.visited || {}), ...(targetQ?.id ? { [targetQ.id]: true } : {}) }
   };
 }
@@ -109,9 +109,9 @@ export function toggleMarkForReview(session, qId) {
 export function tickSession(session, deltaSec = 1) {
   const add = Math.max(0, Math.min(3600, finiteNumber(deltaSec, 0)));
   const cur = session?.questions?.[session.index];
-  const nextQSec = Number(session?.questionSec || 0) + add;
+  const nextQSec = Math.max(0, finiteNumber(session?.questionSec, 0)) + add;
   const questionTimes = cur?.id
-    ? { ...(session.questionTimes || {}), [cur.id]: Math.max(Number(session.questionTimes?.[cur.id] || 0), nextQSec) }
+    ? { ...(session.questionTimes || {}), [cur.id]: Math.max(0, finiteNumber(session.questionTimes?.[cur.id], 0), nextQSec) }
     : session.questionTimes || {};
   return {
     ...session,
@@ -169,8 +169,9 @@ export function buildAttemptAnalytics(session) {
     maxScore += qMarking.correct;
     const topic = q.topic || q.section || "General";
     const timeSpentSec = Math.max(
-      Number(session?.questionTimes?.[q.id] || 0),
-      questions[session?.index]?.id === q.id ? Number(session?.questionSec || 0) : 0
+      0,
+      finiteNumber(session?.questionTimes?.[q.id], 0),
+      questions[session?.index]?.id === q.id ? finiteNumber(session?.questionSec, 0) : 0
     );
 
     if (!topicMap.has(topic)) {
