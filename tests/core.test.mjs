@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, detectHeadingChapters, detectTocChapters, limitChaptersToRange, calculatePageQuality, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
-import { validateMcqPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
+import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getAllPages } from "../src/aiClient.js";
 
 test("page ranges accept Hindi numerals", () => {
   assert.deepEqual(parsePageRange("पेज ३–१२", 100), { start: 3, end: 12 });
@@ -188,6 +188,39 @@ test("TOC-only pages do not produce false chapter matches", () => {
   assert.deepEqual(detectTocChapters(pages, 30), []);
 });
 
+
+test("reviewed MCQs recover an unambiguous PDF reference when QA omits note_ref", () => {
+  const reviewed = [{
+    question: "राजस्थान की प्रमुख पर्वतमाला कौन-सी है?",
+    options: ["अरावली", "हिमालय", "सतपुड़ा", "विंध्य"],
+    answer: "A",
+    sourcePage: "PDF page 7",
+    snippet: "राजस्थान में अरावली पर्वतमाला प्रमुख भौतिक संरचना है।"
+  }];
+  const sources = [{
+    pdfId: "pdf_b", page: 7,
+    text: "राजस्थान में अरावली पर्वतमाला प्रमुख भौतिक संरचना है। इसका विस्तार उत्तर से दक्षिण तक है।"
+  }];
+  const result = validateReviewedPayload(reviewed, sources, "RAS Pre");
+  assert.equal(result.length, 1);
+  assert.equal(result[0].note_ref.pdf_id, "pdf_b");
+  assert.equal(result[0].note_ref.page_no, "PDF page 7");
+});
+
+test("reviewed MCQs reject ambiguous identical evidence across uploaded PDFs", () => {
+  const reviewed = [{
+    question: "राजस्थान की प्रमुख पर्वतमाला कौन-सी है?",
+    options: ["अरावली", "हिमालय", "सतपुड़ा", "विंध्य"],
+    answer: "A",
+    sourcePage: "7",
+    snippet: "राजस्थान में अरावली पर्वतमाला प्रमुख भौतिक संरचना है।"
+  }];
+  const sources = ["pdf_a", "pdf_b"].map(pdfId => ({
+    pdfId, page: 7,
+    text: "राजस्थान में अरावली पर्वतमाला प्रमुख भौतिक संरचना है।"
+  }));
+  assert.equal(validateReviewedPayload(reviewed, sources, "RAS Pre").length, 0);
+});
 
 test("MCQ answer indexes cannot point beyond the available options", () => {
   const base = {
