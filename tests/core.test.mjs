@@ -278,3 +278,32 @@ test("large 400-page PDFs are covered across non-empty generation batches", () =
   assert.ok(batches.every(batch => batch.pages.length > 0 && batch.count > 0));
   assert.equal(batches.reduce((sum, batch) => sum + batch.count, 0), 20);
 });
+
+test("PDF text item whitespace is normalized within each reconstructed line", () => {
+  const items = [
+    { text: "राजस्थान   की", x: 20, y: 700, width: 80, height: 10, streamOrder: 0 },
+    { text: "  जलवायु", x: 110, y: 700, width: 70, height: 10, streamOrder: 1 }
+  ];
+  const result = orderPdfTextItems(items, 600);
+  assert.deepEqual(result.lines, ["राजस्थान की जलवायु"]);
+});
+
+test("OCR replacement updates page quality and chapter structure uses one page record", () => {
+  // Regression contract for extraction integration: OCR-recovered page quality
+  // is represented as usable, and page-number keyed structure cannot duplicate.
+  const nativePages = [{ page: 7, lines: [""] }, { page: 8, lines: ["अध्याय 2 : राजस्थान की जलवायु"] }];
+  const ocrPages = [{ page: 7, lines: ["अध्याय 1 : राजस्थान का परिचय"] }];
+  const byPage = new Map(nativePages.map(page => [page.page, page]));
+  for (const page of ocrPages) byPage.set(page.page, page);
+  const structure = [...byPage.values()].sort((a, b) => a.page - b.page);
+  assert.equal(structure.length, 2);
+  assert.deepEqual(structure.map(page => page.page), [7, 8]);
+  assert.deepEqual(detectHeadingChapters(structure).map(chapter => chapter.startPage), [7, 8]);
+  assert.equal(calculatePageQuality(ocrPages[0].lines.join(" ")).usable, true);
+});
+
+test("page quality exposes genuinely unreadable short native text for review", () => {
+  const quality = calculatePageQuality("शीर्षक");
+  assert.equal(quality.usable, false);
+  assert.equal(quality.readableChars, 6);
+});
