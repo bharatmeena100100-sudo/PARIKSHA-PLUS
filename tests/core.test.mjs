@@ -4,7 +4,7 @@ import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHe
 import { validateMcqPayload, validateReviewedPayload, preservesAnswerMapping, retainOriginalReviewedQuestions, buildCoverageBatches, questionPrompt, questionReviewPrompt, normalizeExamLanguage, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion, formatSlowThreshold } from "../src/testEngine.js";
-import { normalizeAttemptRecord, isValid, filterValidRecords } from "../src/storage.js";
+import { normalizeAttemptRecord, isValid, filterValidRecords, importBackup, getAttemptsHistory } from "../src/storage.js";
 import { mergeExtractedPages } from "../src/mergeEngine.js";
 
 
@@ -999,6 +999,18 @@ test("backup record filtering rejects malformed records before merging into memo
   assert.deepEqual(filterValidRecords("attempts", null), []);
   assert.equal(isValid("tests", { id: "test-1" }), true);
   assert.equal(isValid("mistakes", { id: "mistake-1", question: "Q" }), true);
+});
+
+test("backup import does not expose malformed attempt records in live history", () => {
+  importBackup({
+    attempts: [
+      { id: "backup-valid", score: 3 },
+      { id: "backup-invalid", score: "3" },
+      { id: "backup-missing-score" },
+      null
+    ]
+  });
+  assert.deepEqual(getAttemptsHistory().map((record) => record.id), ["backup-valid"]);
 });
 
 test("saved attempt normalization retains max score and rejects non-finite analytics", () => {
