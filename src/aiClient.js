@@ -112,14 +112,17 @@ function normalizeQuestion(q, fallback = {}) {
     q.question, q.explanation, q.section, q.topic,
     ...options.map(option => option.text)
   ].join(" ");
-  const examLang = normalizeExamLanguage(fallback.examLang);
-  if (hasUnsupportedQuestionScript(generatedText)) return null;
-  // Enforce the selected language on each visible learning field, not just
-  // on the question stem. Bilingual mode requires both scripts in every
-  // question, option and explanation.
-  if (!followsQuestionLanguage(q.question, examLang) ||
-      !followsQuestionLanguage(q.explanation, examLang) ||
-      !options.every(option => followsQuestionLanguage(option.text, examLang))) return null;
+  const hasLanguagePreference = fallback.examLang != null && String(fallback.examLang).trim() !== "";
+  if (hasLanguagePreference) {
+    const examLang = normalizeExamLanguage(fallback.examLang);
+    if (hasUnsupportedQuestionScript(generatedText)) return null;
+    // Enforce the selected language on each visible learning field, not just
+    // on the question stem. Bilingual mode requires both scripts in every
+    // question, option and explanation.
+    if (!followsQuestionLanguage(q.question, examLang) ||
+        !followsQuestionLanguage(q.explanation, examLang) ||
+        !options.every(option => followsQuestionLanguage(option.text, examLang))) return null;
+  }
   const answer = normalizeAnswer(q.answer ?? q.answer_index, options);
   if (!answer) return null;
   const noteRef = q.note_ref && typeof q.note_ref === "object" ? q.note_ref : {};
