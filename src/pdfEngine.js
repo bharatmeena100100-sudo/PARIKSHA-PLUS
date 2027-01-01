@@ -569,9 +569,16 @@ export function orderPdfTextItems(positionedItems, pageWidth) {
         row[1].x - (row[0].x + Math.max(0, Number(row[0].width) || 0)) >= Math.max(18, pageWidth * 0.03));
     const starts = pairs.map(row => row[1].x);
     const tolerance = Math.max(10, pageWidth * 0.02);
-    repeatedTableRows = pairs.length >= 3 && starts.every(x =>
-      starts.filter(other => Math.abs(other - x) <= tolerance).length >= 3
-    );
+    const alignedSecondCell = starts.length
+      ? starts.reduce((sum, x) => sum + x, 0) / starts.length
+      : Infinity;
+    // A right-hand text column in a conventional two-column article is
+    // commonly beyond the page midpoint. Do not suppress the page gutter
+    // there; this conservative table heuristic is limited to inner-page
+    // column starts.
+    repeatedTableRows = pairs.length >= 3 &&
+      alignedSecondCell < pageWidth * 0.5 &&
+      starts.every(x => starts.filter(other => Math.abs(other - x) <= tolerance).length >= 3);
   }
   if (!repeatedTableRows && pageWidth > 0 && positionedItems.length >= 12) {
     const xPositions = positionedItems.map(item => item.x).sort((a, b) => a - b);
