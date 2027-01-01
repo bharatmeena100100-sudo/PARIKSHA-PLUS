@@ -1,8 +1,9 @@
 import { isLegacyHindi, isSkippedPage } from "./pdfEngine.js";
 import { buildBlueprintPromptContext, getBlueprint } from "./examBlueprint.js";
 
-export const GEMINI_MODEL = "gemini-2.5-flash";
-export const DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash"];
+export const GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash"];
+const BLOCKED_MODEL = /^gemini-2\.5-flash/;
 export const MODELS_STORAGE_KEY = "pariksha_gemini_models_v1";
 const MAX_OUTPUT_TOKENS = 32768;
 
@@ -10,7 +11,14 @@ const MAX_OUTPUT_TOKENS = 32768;
 export function getModelList() {
   let raw = "";
   try { raw = localStorage.getItem(MODELS_STORAGE_KEY) || ""; } catch {}
-  const list = [...new Set(raw.split(",").map(m => m.trim()).filter(m => /^gemini-[a-z0-9.-]+$/.test(m)))];
+  const stored = raw.split(",").map(m => m.trim()).filter(Boolean);
+  const list = [...new Set(stored.filter(m => /^gemini-[a-z0-9.-]+$/.test(m) && !BLOCKED_MODEL.test(m)))];
+  if (stored.some(m => BLOCKED_MODEL.test(m))) {
+    try {
+      if (list.length) localStorage.setItem(MODELS_STORAGE_KEY, list.join(","));
+      else localStorage.removeItem(MODELS_STORAGE_KEY);
+    } catch {}
+  }
   return list.length ? list.slice(0, 4) : DEFAULT_MODELS;
 }
 const META_QUESTION = /which page|page (no\.?|number)|table of contents|uploaded file|किस (पेज|पृष्ठ)/i;
@@ -441,7 +449,9 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.2, budget =
   const host = "https://generativelanguage.googleapis.com";
   const errors = [];
   const codes = new Set();
+  budget.missing ||= new Set(); // models that returned 404 during this run
   for (const model of getModelList()) {
+    if (budget.missing.has(model)) { codes.add("model"); continue; }
     const endpoint = host + "/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(key);
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (budget.left <= 0) return { ok: false, code: "budget", message: errors.join(" | ") || "Request limit reached." };
@@ -463,6 +473,7 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.2, budget =
         const body = (await response.text().catch(() => "")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
         const detail = "Gemini API " + status + " (" + model + "): " + body.slice(0, 160);
         errors.push(detail);
+        if (status === 404) budget.missing.add(model);
         if (status === 401 || status === 403 || (status === 400 && /api.?key/i.test(body))) return { ok: false, code: "auth", authError: true, message: detail };
         codes.add(status === 429 ? "quota" : status === 404 || status === 400 ? "model" : "api");
         // 429/400/404 on one model: never hammer it again, try the next one.
