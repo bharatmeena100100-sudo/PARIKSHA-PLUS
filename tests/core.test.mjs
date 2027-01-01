@@ -244,6 +244,14 @@ test("chapter detection accepts explicit Hindi headings but ignores TOC dotted l
   assert.deepEqual(chapters.map(item => item.startPage), [1, 14, 27]);
 });
 
+test("one explicit chapter heading does not promote a numbered list item to a chapter", () => {
+  const chapters = detectHeadingChapters([
+    { page: 1, lines: ["अध्याय 1 : राजस्थान का परिचय"] },
+    { page: 2, lines: ["1. महत्वपूर्ण तथ्य और सामान्य सूची बिंदु"] }
+  ]);
+  assert.deepEqual(chapters.map(item => item.startPage), [1]);
+});
+
 test("chapter detection requires evidence for ordinary numbered headings", () => {
   assert.deepEqual(detectHeadingChapters([
     { page: 1, lines: ["1. एक सामान्य सूची बिंदु"] }
