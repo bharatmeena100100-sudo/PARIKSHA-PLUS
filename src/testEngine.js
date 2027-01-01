@@ -1,5 +1,10 @@
 import { getBlueprint } from "./examBlueprint.js";
 
+function finiteNumber(value, fallback = 0) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
 export function formatMark(val) {
   const num = Number(val ?? 0);
   if (!Number.isFinite(num)) return "0";
@@ -21,18 +26,21 @@ export function getExamProfile(examName) {
 
 export function createTestSession(questions, marking = {}, meta = {}) {
   const list = Array.isArray(questions) ? questions : [];
+  const durationSec = Math.max(60, Math.min(12 * 60 * 60, finiteNumber(meta.durationSec, 900)));
+  const correct = finiteNumber(marking.correct, 1);
+  const wrong = finiteNumber(marking.wrong, -1 / 3);
   return {
     exam: meta.exam || "RRB JE CBT-2",
     mode: meta.mode || "exam",
-    durationSec: Math.max(60, Number(meta.durationSec) || 900),
-    remainingSec: Math.max(60, Number(meta.durationSec) || 900),
-    slowThresholdSec: Math.max(30, Number(meta.slowThresholdSec) || 90),
+    durationSec,
+    remainingSec: durationSec,
+    slowThresholdSec: Math.max(30, Math.min(3600, finiteNumber(meta.slowThresholdSec, 90))),
     skipKey: meta.skipKey || null,
     marking: {
-      correct: Number(marking.correct ?? 1),
-      wrong: Number(marking.wrong ?? -1 / 3),
-      unattempted: Number(marking.unattempted ?? 0),
-      skipped: Number(marking.skipped ?? 0)
+      correct: correct > 0 ? Math.min(100, correct) : 1,
+      wrong: wrong <= 0 ? Math.max(-100, wrong) : -1 / 3,
+      unattempted: Math.min(0, finiteNumber(marking.unattempted, 0)),
+      skipped: Math.min(0, finiteNumber(marking.skipped, 0))
     },
     questions: list,
     index: 0,
@@ -92,7 +100,7 @@ export function toggleMarkForReview(session, qId) {
 }
 
 export function tickSession(session, deltaSec = 1) {
-  const add = Math.max(0, Number(deltaSec) || 0);
+  const add = Math.max(0, Math.min(3600, finiteNumber(deltaSec, 0)));
   const cur = session?.questions?.[session.index];
   const nextQSec = Number(session?.questionSec || 0) + add;
   const questionTimes = cur?.id
@@ -151,7 +159,7 @@ export function buildAttemptAnalytics(session) {
 
     if (!picked) {
       unattempted += 1;
-      const pen = isSkippedOpt ? Number(marking.skipped || 0) : Number(marking.unattempted || 0);
+      const pen = finiteNumber(isSkippedOpt ? marking.skipped : marking.unattempted, 0);
       score += pen;
       if (pen < 0) penaltyApplied += Math.abs(pen);
       mistakeIds.push(q.id);
@@ -159,12 +167,12 @@ export function buildAttemptAnalytics(session) {
       correct += 1;
       tStats.attempted += 1;
       tStats.correct += 1;
-      score += Number(marking.correct ?? 1);
+      score += finiteNumber(marking.correct, 1);
       if (isMarked) mistakeIds.push(q.id);
     } else {
       wrong += 1;
       tStats.attempted += 1;
-      const wMark = Number(marking.wrong ?? -1 / 3);
+      const wMark = finiteNumber(marking.wrong, -1 / 3);
       score += wMark;
       if (wMark < 0) penaltyApplied += Math.abs(wMark);
       mistakeIds.push(q.id);
