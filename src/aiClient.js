@@ -84,11 +84,26 @@ function isDuplicateQuestion(question, existing) {
   return false;
 }
 
+function hasUnsupportedQuestionScript(value) {
+  // Questions may use Latin and Devanagari together, but never unrelated
+  // writing systems such as Gujarati, Bengali, Tamil, Arabic, or Cyrillic.
+  for (const character of String(value || "")) {
+    if (/\\p{L}/u.test(character) &&
+        !/[\\p{Script=Latin}\\p{Script=Devanagari}]/u.test(character)) return true;
+  }
+  return false;
+}
+
 function normalizeQuestion(q, fallback = {}) {
   if (!q || typeof q.question !== "string" || !q.question.trim()) return null;
   if (META_QUESTION.test(q.question) || FRONT_MATTER_QUESTION.test(q.question)) return null;
   const options = normalizeOptions(q.options);
   if (!options) return null;
+  const generatedText = [
+    q.question, q.explanation, q.section, q.topic,
+    ...options.map(option => option.text)
+  ].join(" ");
+  if (fallback.examLang && hasUnsupportedQuestionScript(generatedText)) return null;
   const answer = normalizeAnswer(q.answer ?? q.answer_index, options);
   if (!answer) return null;
   const noteRef = q.note_ref && typeof q.note_ref === "object" ? q.note_ref : {};
@@ -146,7 +161,7 @@ export function parseSourcePageNumber(value) {
   return Number.isSafeInteger(page) && page > 0 ? page : null;
 }
 
-function validateBatchPayload(items, batch, examName) {
+function validateBatchPayload(items, batch, examName, examLang) {
   if (!Array.isArray(items)) return [];
   const candidates = batch.pages.map(page => ({
     pdfId: page.pdfId,
@@ -155,7 +170,7 @@ function validateBatchPayload(items, batch, examName) {
   }));
   const result = [];
   for (const raw of items) {
-    const question = normalizeQuestion(raw, { exam: examName });
+    const question = normalizeQuestion(raw, { exam: examName, examLang });
     if (!question) continue;
     const pageNumber = parseSourcePageNumber(question.sourcePage);
     if (pageNumber == null) continue;
@@ -175,7 +190,7 @@ function validateBatchPayload(items, batch, examName) {
 }
 
 
-export function validateReviewedPayload(items, sourcePages, examName) {
+export function validateReviewedPayload(items, sourcePages, examName, examLang) {
   if (!Array.isArray(items)) return [];
   const candidates = sourcePages.map(page => ({
     pdfId: String(page.pdfId || ""),
@@ -184,7 +199,7 @@ export function validateReviewedPayload(items, sourcePages, examName) {
   }));
   const result = [];
   for (const raw of items) {
-    const question = normalizeQuestion(raw, { exam: examName });
+    const question = normalizeQuestion(raw, { exam: examName, examLang });
     if (!question) continue;
     const pageNumber = parseSourcePageNumber(question.sourcePage);
     // QA models may omit note_ref even though they preserve sourcePage/snippet.
@@ -400,7 +415,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     }
     models.push(response.model);
     try {
-      const normalized = validateBatchPayload(extractJsonArray(response.text), batch, examName);
+      const normalized = validateBatchPayload(extractJsonArray(response.text), batch, examName, examLang);
       allQuestions.push(...normalized);
     } catch {
       failedBatches++;
@@ -408,7 +423,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
     if (batches.length > 1) await sleep(250);
   }
 
-  let unique = validateMcqPayload(allQuestions, { exam: examName });
+  let unique = validateMcqPayload(allQuestions, { exam: examName, examLang });
   if (!unique.length) {
     return { ok: false, reason: "empty", message: "AI से वैध, स्रोत-आधारित प्रश्न नहीं बन पाए। कृपया कम प्रश्न संख्या या स्पष्ट टेक्स्ट वाली PDF आजमाएँ।" };
   }
@@ -423,13 +438,13 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
       const qa = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.05 });
       if (!qa.ok) { qaCompleted = false; break; }
       try {
-        const reviewed = validateMcqPayload(extractJsonArray(qa.text), { exam: examName });
+        const reviewed = validateMcqPayload(extractJsonArray(qa.text), { exam: examName, examLang });
         if (reviewed.length < Math.max(1, Math.floor(slice.length * 0.65))) { qaCompleted = false; break; }
         reviewedAll.push(...reviewed);
       } catch { qaCompleted = false; break; }
     }
     if (qaCompleted && reviewedAll.length) {
-      const sourceVerifiedReview = validateReviewedPayload(reviewedAll, pages, examName);
+      const sourceVerifiedReview = validateReviewedPayload(reviewedAll, pages, examName, examLang);
       // Keep the original source-verified questions if review output loses or changes evidence.
       if (sourceVerifiedReview.length >= Math.max(1, Math.floor(unique.length * 0.65))) {
         unique = sourceVerifiedReview;
