@@ -520,14 +520,22 @@ export function questionReviewPrompt(examLang, questions) {
 export function questionPrompt({ examName, mode, examLang, count, context }) {
   const language = getQuestionLanguageInstruction(examLang);
   const bilingual = normalizeExamLanguage(examLang) === "bi"
-    ? 'Format every question, explanation and worded option as "<Hindi> / <English>", including proper nouns (e.g. "अरावली / Aravalli"). The snippet stays verbatim from the source, never translated.'
+    ? 'Format every question, explanation and worded option as "<Hindi> / <English>" (for multi-line questions, pair each line separately), including proper nouns (e.g. "अरावली / Aravalli"). The snippet stays verbatim from the source, never translated.'
     : "Copy the snippet verbatim from the source, never translated.";
+  const hindiOnly = normalizeExamLanguage(examLang) === "hi";
+  const examGrade = /RRB\s*JE/i.test(examName) ? [
+    "DIFFICULTY FORMAT (RRB JE CBT-2): at least " + Math.ceil(count * 0.6) + " of the " + count + " questions must be exam-grade; direct 'What is X?' recall is at most the remainder.",
+    "Exam-grade formats, mixed: (1) two statements, Statement-I / Statement-II; (2) Assertion-Reason; (3) 'Which of the following is NOT correct / EXCEPT'; (4) comparison or case-based application, e.g. building planning, bye-laws, IS 962 drawing practice, projections, margins, ratios, ONLY where the source context covers them.",
+    "These are still single-answer MCQs with options in A, B, C, D order. Put each statement, assertion and reason on its own line inside the question string. Every claim needed to decide the answer must be supported by the one cited sourcePage, and snippet must be copied from it. If the source cannot support a format, use a simpler question and never invent facts.",
+    hindiOnly ? "Hindi output: write कथन-1, कथन-2, अभिकथन (क), कारण (ख); use no Latin letters." : ""
+  ].filter(Boolean).join(" ") : "";
   return [
     "You are an expert competitive-exam question setter for " + examName + ".",
     mode === "pyq"
       ? "Mode: PYQ-pattern / exam-standard practice. Create " + count + " original questions that match the requested exam\u2019s typical style, structure, difficulty and reasoning demand, using the exam blueprint below. These are NOT actual previous-year questions."
       : "Mode: Strict PDF-based practice. Create " + count + " original questions directly testing the concepts, facts and explanations in the supplied PDF pages; prioritize precise source-grounded coverage over imitation of an exam pattern.",
     buildBlueprintPromptContext(examName),
+    examGrade,
     "Write in " + language + ".",
     getQuestionLanguagePolicy(examLang),
     bilingual,
@@ -541,7 +549,7 @@ export function questionPrompt({ examName, mode, examLang, count, context }) {
     "Do not claim these are actual previous-year questions. They are new exam-standard practice questions in the requested pattern.",
     "Return ONLY a JSON array with fields: section, topic, difficulty (easy|moderate|tricky), question, options ([{key,text}]), answer (A/B/C/D/E), explanation, sourcePage, snippet, and optional marking ({correct, wrong}) only when exact question-level marks are explicitly supplied by a verified exam blueprint. Never guess or invent marks; otherwise omit marking.",
     "SOURCE CONTEXT:\n" + context
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 }
 
 export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, examLang = "en", enableQaPass = true, selectedChapterIds = [], onProgress }) {
