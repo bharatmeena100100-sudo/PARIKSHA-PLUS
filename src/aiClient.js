@@ -397,12 +397,6 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
   }
 
   const finalItems = unique.slice(0, requestedCount);
-  const examMarking = getBlueprint(examName).marking || { correct: 1, wrong: -1 / 3 };
-  const formatMark = value => {
-    const number = Number(value);
-    return Math.abs(number + 1 / 3) < 0.005 ? "-1/3" : String(Number(number.toFixed(2)));
-  };
-  const markingLabel = "+" + formatMark(examMarking.correct) + " / " + formatMark(examMarking.wrong);
   const questions = finalItems.map((q, index) => ({
     id: "q_" + Date.now() + "_" + index, number: "Q." + (index + 1) + "/" + finalItems.length,
     section: q.section, topic: q.topic, difficulty: q.difficulty, question: q.question,
