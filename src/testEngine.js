@@ -13,6 +13,11 @@ export function formatMark(val) {
   return rounded > 0 ? `+${rounded}` : `${rounded}`;
 }
 
+export function formatSlowThreshold(value) {
+  const threshold = Math.max(30, Math.min(3600, finiteNumber(value, 90)));
+  return `${threshold}s+`;
+}
+
 export function formatHms(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
   const h = Math.floor(s / 3600);
