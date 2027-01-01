@@ -144,6 +144,22 @@ test("reviewed source matching rejects duplicate records even with the same PDF 
   assert.equal(validateReviewedPayload(reviewed, sources, "RAS").length, 0);
 });
 
+test("Hindi contents headings are recognized as front matter", () => {
+  const pages = [
+    { page: 1, lines: ["विषय सूची", "अध्याय 1 राजस्थान का परिचय ........ 4", "अध्याय 2 राजस्थान की जलवायु ........ 9"] },
+    { page: 2, lines: ["राजस्थान की भौतिक संरचना का विस्तृत अध्ययन और महत्वपूर्ण तथ्य"] }
+  ];
+  assert.deepEqual([...getExcludedFrontMatterPageNumbers(pages)], [1]);
+});
+
+test("Hindi words that merely begin with a contents keyword are not front matter", () => {
+  const pages = [
+    { page: 1, lines: ["पाठ्यक्रमिक गतिविधियों का विस्तृत परिचय", "राजस्थान की भौतिक संरचना का विस्तृत अध्ययन और महत्वपूर्ण तथ्य"] },
+    { page: 2, lines: ["राजस्थान की जलवायु और वर्षा का विस्तृत अध्ययन तथा महत्वपूर्ण तथ्य"] }
+  ];
+  assert.deepEqual([...getExcludedFrontMatterPageNumbers(pages)], []);
+});
+
 test("front matter pages are excluded from OCR only when body pages exist", () => {
   const pages = [
     { page: 1, lines: ["Contents", "Chapter One ........ 4", "Chapter Two ........ 8"] },
