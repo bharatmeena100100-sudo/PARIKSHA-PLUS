@@ -144,7 +144,7 @@ export function validateMcqPayload(items, fallbackMeta = {}) {
 function normalizeSourceEvidence(value) {
   return String(value || "")
     .normalize("NFC")
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .trim()
     .toLocaleLowerCase();
 }
