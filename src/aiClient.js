@@ -108,8 +108,16 @@ function normalizeQuestion(q, fallback = {}) {
   if (META_QUESTION.test(q.question) || FRONT_MATTER_QUESTION.test(q.question)) return null;
   const options = normalizeOptions(q.options);
   if (!options) return null;
+  const noteRef = q.note_ref && typeof q.note_ref === "object" ? q.note_ref : {};
+  const rawSnippet = String(q.snippet || noteRef.snippet || "").trim().normalize("NFC");
+  const snippet = isLegacyHindi(rawSnippet) ? "" : rawSnippet;
+  const explanation = String(q.explanation || snippet || (
+    normalizeExamLanguage(fallback.examLang) === "hi" ? "दिए गए अध्ययन स्रोत के आधार पर स्पष्टीकरण।" :
+    normalizeExamLanguage(fallback.examLang) === "bi" ? "दिए गए अध्ययन स्रोत के आधार पर स्पष्टीकरण। Explanation based on the supplied study material." :
+    "Explanation based on the supplied study material."
+  )).trim();
   const generatedText = [
-    q.question, q.explanation, q.section, q.topic,
+    q.question, explanation, q.section, q.topic,
     ...options.map(option => option.text)
   ].join(" ");
   const hasLanguagePreference = fallback.examLang != null && String(fallback.examLang).trim() !== "";
@@ -118,16 +126,13 @@ function normalizeQuestion(q, fallback = {}) {
     if (hasUnsupportedQuestionScript(generatedText)) return null;
     // Enforce the selected language on each visible learning field, not just
     // on the question stem. Bilingual mode requires both scripts in every
-    // question, option and explanation.
+    // question, option and explanation, including generated fallbacks.
     if (!followsQuestionLanguage(q.question, examLang) ||
-        !followsQuestionLanguage(q.explanation, examLang) ||
+        !followsQuestionLanguage(explanation, examLang) ||
         !options.every(option => followsQuestionLanguage(option.text, examLang))) return null;
   }
   const answer = normalizeAnswer(q.answer ?? q.answer_index, options);
   if (!answer) return null;
-  const noteRef = q.note_ref && typeof q.note_ref === "object" ? q.note_ref : {};
-  const rawSnippet = String(q.snippet || noteRef.snippet || "").trim().normalize("NFC");
-  const snippet = isLegacyHindi(rawSnippet) ? "" : rawSnippet;
   const sourcePage = String(q.sourcePage || noteRef.page_no || fallback.defaultPage || "").trim();
   const rawMarking = q.marking && typeof q.marking === "object" ? q.marking : null;
   const correctMark = Number(rawMarking?.correct);
@@ -143,7 +148,7 @@ function normalizeQuestion(q, fallback = {}) {
     question: q.question.trim(), section: String(q.section || "General").trim(),
     topic: String(q.topic || fallback.exam || "General").trim(),
     difficulty: ["easy", "moderate", "tricky"].includes(String(q.difficulty || "").toLowerCase()) ? String(q.difficulty).toLowerCase() : "moderate",
-    options, answer, explanation: String(q.explanation || snippet || "Explanation based on the supplied study material.").trim(),
+    options, answer, explanation,
     ...(questionMarking ? { marking: questionMarking } : {}),
     sourcePage, snippet, note_ref: { pdf_id: String(noteRef.pdf_id || fallback.pdfId || "pdf_a"), page_no: sourcePage, snippet }
   };
