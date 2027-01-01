@@ -317,8 +317,6 @@ export function detectTocChapters(rawPages, totalPages) {
     for (const page of searchablePages) {
       if (page.page <= previousStart) continue;
       const scores = page.headings.map(heading => {
-        const pageTokens = new Set(heading.split(" "));
-        const overlap = tokens.filter(token => pageTokens.has(token)).length / tokens.length;
         // Chapter titles should lead a heading line. Do not accept a title
         // that appears only later inside an explanatory sentence.
         const startsWithTitle = heading === entry.key || heading.startsWith(entry.key + " ");
