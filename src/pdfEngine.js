@@ -549,7 +549,31 @@ async function recognizeScannedPages(doc, pageNumbers, onProgress, signal) {
  */
 export function orderPdfTextItems(positionedItems, pageWidth) {
   let columnSplit = null;
-  if (pageWidth > 0 && positionedItems.length >= 12) {
+  // A dense, row-aligned two-cell table can look like a two-column page
+  // when its x-gutter is inspected globally. Detect repeated row pairs first
+  // so the table remains row-major instead of being read column-by-column.
+  let repeatedTableRows = false;
+  if (pageWidth > 0 && positionedItems.length >= 6) {
+    const rowTolerance = 6;
+    const rowGroups = [];
+    for (const item of [...positionedItems].sort((a, b) => b.y - a.y)) {
+      let row = rowGroups.find(candidate => Math.abs(candidate.y - item.y) <= rowTolerance);
+      if (!row) {
+        row = { y: item.y, items: [] };
+        rowGroups.push(row);
+      }
+      row.items.push(item);
+    }
+    const pairs = rowGroups.map(row => row.items.sort((a, b) => a.x - b.x))
+      .filter(row => row.length === 2 &&
+        row[1].x - (row[0].x + Math.max(0, Number(row[0].width) || 0)) >= Math.max(18, pageWidth * 0.03));
+    const starts = pairs.map(row => row[1].x);
+    const tolerance = Math.max(10, pageWidth * 0.02);
+    repeatedTableRows = pairs.length >= 3 && starts.every(x =>
+      starts.filter(other => Math.abs(other - x) <= tolerance).length >= 3
+    );
+  }
+  if (!repeatedTableRows && pageWidth > 0 && positionedItems.length >= 12) {
     const xPositions = positionedItems.map(item => item.x).sort((a, b) => a - b);
     let largestGap = 0;
     for (let index = 1; index < xPositions.length; index += 1) {
