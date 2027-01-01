@@ -242,7 +242,7 @@ function normalizeChapterMatch(value) {
     .toLocaleLowerCase()
     .normalize("NFC")
     .replace(/[०-९]/g, digit => String("०१२३४५६७८९".indexOf(digit)))
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 }
 
