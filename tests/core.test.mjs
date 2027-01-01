@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePageRange, cleanPages, getExcludedFrontMatterPageNumbers, detectHeadingChapters, detectTocChapters, detectOutlineChapters, finalizeChapters, limitChaptersToRange, calculatePageQuality, isLegacyHindiFont, orderPdfTextItems, reconcilePageQuality } from "../src/pdfEngine.js";
-import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
+import { validateMcqPayload, validateReviewedPayload, buildCoverageBatches, questionPrompt, normalizeExamLanguage, getQuestionLanguagePolicy, getAllPages, parseSourcePageNumber } from "../src/aiClient.js";
 import { registerBlueprint, getBlueprint, buildBlueprintPromptContext } from "../src/examBlueprint.js";
 import { createTestSession, selectOption, buildAttemptAnalytics, tickSession, goToQuestion } from "../src/testEngine.js";
 import { normalizeAttemptRecord } from "../src/storage.js";
@@ -361,6 +361,16 @@ test("coverage batching handles empty input safely", () => {
   assert.deepEqual(buildCoverageBatches([], 20), []);
 });
 
+
+test("exam language preference accepts only English Hindi or bilingual modes", () => {
+  assert.equal(normalizeExamLanguage("en"), "en");
+  assert.equal(normalizeExamLanguage("hi"), "hi");
+  assert.equal(normalizeExamLanguage("bi"), "bi");
+  assert.equal(normalizeExamLanguage(" HI "), "hi");
+  assert.equal(normalizeExamLanguage("gu"), "en");
+  assert.equal(normalizeExamLanguage(""), "en");
+  assert.equal(normalizeExamLanguage(null), "en");
+});
 
 test("question prompts enforce English Hindi and bilingual output modes", () => {
   const common = { examName: "RAS Pre", mode: "strict", count: 5, context: "[PDF page 1] Source text" };
