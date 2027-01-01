@@ -16,7 +16,7 @@ function fingerprintChunk(text) {
 }
 
 export function mergeExtractedPages(pdfs = []) {
-  const seen = new Set();
+  const seenBySource = new Map();
   const merged = [];
   let totalChunks = 0;
   let duplicatesRemoved = 0;
@@ -25,6 +25,9 @@ export function mergeExtractedPages(pdfs = []) {
     const pages = Array.isArray(pdf?.extractedPages) ? pdf.extractedPages : [];
     const sourceLabel = pdf?.sourceLabel || "PDF";
     const fileName = pdf?.name || "document.pdf";
+    const sourceKey = String(pdf?.id || fileName);
+    if (!seenBySource.has(sourceKey)) seenBySource.set(sourceKey, new Set());
+    const seen = seenBySource.get(sourceKey);
 
     for (const p of pages) {
       const rawText = normalizeText(p?.text || "");
