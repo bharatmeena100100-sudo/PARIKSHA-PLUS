@@ -753,6 +753,24 @@ test("aligned two-column PDF table rows preserve cell boundaries", () => {
   assert.deepEqual(result.lines, ["राजस्थान | जयपुर", "मध्यप्रदेश | भोपाल"]);
 });
 
+test("dense two-column tables retain row-major order instead of column-major order", () => {
+  const rows = [
+    ["जिला 1", "जयपुर"],
+    ["जिला 2", "जोधपुर"],
+    ["जिला 3", "उदयपुर"],
+    ["जिला 4", "कोटा"],
+    ["जिला 5", "अजमेर"],
+    ["जिला 6", "बीकानेर"]
+  ];
+  const items = rows.flatMap((row, index) => [
+    { text: row[0], x: 40, y: 720 - index * 24, width: 60, height: 10, streamOrder: index * 2 },
+    { text: row[1], x: 260, y: 720 - index * 24, width: 55, height: 10, streamOrder: index * 2 + 1 }
+  ]);
+  const result = orderPdfTextItems(items, 600);
+  assert.deepEqual(result.lines, rows.map(row => row.join(" | ")));
+  assert.equal(result.columnSplit, null);
+});
+
 test("a single two-fragment prose line is not mistaken for a table row", () => {
   const items = [
     { text: "राजस्थान की राजधानी", x: 40, y: 700, width: 120, height: 10, streamOrder: 0 },
