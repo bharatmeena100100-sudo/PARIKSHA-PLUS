@@ -93,6 +93,12 @@ function legacy(key, fallback) {
 }
 
 const stamp = (r) => String(r?.updatedAt || r?.submittedAt || "");
+export const isRecordAlive = (record, tombstone = {}) => {
+  if (!record || typeof record !== "object" || !record.id) return false;
+  const at = stamp(record);
+  return !(tombstone.ids?.[record.id] && tombstone.ids[record.id] >= at) &&
+    !(tombstone.clearedAt && tombstone.clearedAt >= at);
+};
 const byId = (a, b) => {
   const map = new Map();
   for (const r of [...a, ...b]) if (r?.id && (!map.has(r.id) || stamp(r) >= stamp(map.get(r.id)))) map.set(r.id, r);
@@ -132,18 +138,13 @@ export function importBackup(data, { restore = false } = {}) {
   const now = new Date().toISOString();
   const incoming = (k) => (restore ? (data[k] || []).map((r) => ({ ...r, updatedAt: now })) : data[k]);
   setTombstone(dead);
-  const alive = (r) => {
-    const at = stamp(r);
-    return r && !(dead.ids[r.id] && dead.ids[r.id] >= at) && !(dead.clearedAt && dead.clearedAt >= at);
-  };
   for (const k of Object.keys(mem)) {
     const existing = filterValidRecords(k, mem[k]);
     const restored = Array.isArray(data?.[k]) ? filterValidRecords(k, incoming(k)) : [];
     const list = Array.isArray(data?.[k]) ? byId(existing, restored) : existing;
-    safeWriteJson(k, list.filter(alive));
+    safeWriteJson(k, list.filter((record) => isRecordAlive(record, dead)));
   }
   newestFirst(mem.attempts);
-  for (const b of data?.blueprints || []) put("blueprints", b);
 }
 
 export const getTests = () => mem.tests;
