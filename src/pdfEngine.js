@@ -374,7 +374,7 @@ export function finalizeChapters(chapters, totalPages) {
   const sorted = (Array.isArray(chapters) ? chapters : [])
     .map(item => ({
       ...item,
-      title: String(item?.title || "").replace(/\\s+/g, " ").trim(),
+      title: String(item?.title || "").replace(/\s+/g, " ").trim(),
       startPage: Number(item?.startPage)
     }))
     .filter(item =>
