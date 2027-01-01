@@ -31,12 +31,14 @@ export async function logoutUser() {
 }
 
 export async function saveUserAttempt(uid, attemptId, data) {
-  const ref = doc(db, "users", uid, "attempts", attemptId);
+  if (!uid || !attemptId) return;
+  const ref = doc(db, "users", String(uid), "attempts", String(attemptId));
   await setDoc(ref, { ...data, updatedAt: serverTimestamp() }, { merge: true });
 }
 
-export async function loadUserAttempt(uid, attemptId) {
-  const ref = doc(db, "users", uid, "attempts", attemptId);
+export async function loadUserAttempt(uid, attemptId = "snapshot") {
+  if (!uid || !attemptId) return null;
+  const ref = doc(db, "users", String(uid), "attempts", String(attemptId));
   const snap = await getDoc(ref);
   return snap.exists() ? snap.data() : null;
 }
