@@ -81,9 +81,15 @@ export function nextQuestion(session) {
 }
 
 export function selectOption(session, qId, optionKey) {
+  const question = (session?.questions || []).find(item => item?.id === qId);
+  if (!question) return session;
+  const validKeys = (question.options || []).map(option =>
+    typeof option === "string" ? "" : String(option?.key || "")
+  );
+  if (!validKeys.includes(String(optionKey))) return session;
   return {
     ...session,
-    answers: { ...(session.answers || {}), [qId]: optionKey }
+    answers: { ...(session.answers || {}), [qId]: String(optionKey) }
   };
 }
 
