@@ -686,9 +686,12 @@ test("repeated body text is preserved while repeated page-edge headers are remov
     lines: [
       "Springboard Academy Rajasthan Geography",
       "अध्याय " + (index + 1) + " राजस्थान का परिचय",
+      "प्रस्तावना की अलग जानकारी",
       "राजस्थान का क्षेत्रफल और विस्तार महत्वपूर्ण तथ्य",
       "राजस्थान का क्षेत्रफल और विस्तार महत्वपूर्ण तथ्य",
-      "इस अध्याय में अलग-अलग भौगोलिक विशेषताओं का वर्णन है।"
+      "इस अध्याय की मुख्य व्याख्या और उदाहरण",
+      "निष्कर्ष और संदर्भ सामग्री",
+      "Springboard Academy Rajasthan Geography"
     ]
   }));
   const cleaned = cleanPages(raw);
