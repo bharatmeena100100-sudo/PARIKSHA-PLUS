@@ -327,8 +327,12 @@ async function callGeminiWithFallback({ key, prompt, temperature = 0.2 }) {
   return { ok: false, authError: false, message: lastError };
 }
 
+function getQuestionLanguageInstruction(examLang) {
+  return ({ en: "English", hi: "Hindi in Unicode Devanagari", bi: "both Hindi and English for every question, option and explanation" })[examLang] || "English";
+}
+
 export function questionPrompt({ examName, mode, examLang, count, context }) {
-  const language = ({ en: "English", hi: "Hindi in Unicode Devanagari", bi: "both Hindi and English for every question, option and explanation" })[examLang] || "English";
+  const language = getQuestionLanguageInstruction(examLang);
   return [
     "You are an expert competitive-exam question setter for " + examName + ".",
     mode === "pyq"
@@ -395,7 +399,7 @@ export async function generateMockQuestions({ exam, mode, count, pdfs, apiKey, e
       if (typeof onProgress === "function") onProgress({ stage: "quality-review", current: Math.floor(offset / 35) + 1, total: Math.ceil(unique.length / 35) });
       const slice = unique.slice(offset, offset + 35);
       const qaPrompt = [
-        "Review these exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Preserve the requested language exactly: " + (({ en: "English only", hi: "Hindi in Unicode Devanagari only", bi: "bilingual Hindi and English in every question, option and explanation" })[examLang] || "English only") + ". Do not translate Hindi to another Indian language or switch to an unrelated script. Return only a JSON array in the same schema.",
+        "Review these exam MCQs. Remove ambiguous, duplicated, unsupported or incorrectly keyed questions. Do not add facts. Preserve sourcePage and snippet. Preserve the requested language exactly: " + getQuestionLanguageInstruction(examLang) + ". Do not translate Hindi to another Indian language or switch to an unrelated script. Return only a JSON array in the same schema.",
         JSON.stringify(slice)
       ].join("\n\n");
       const qa = await callGeminiWithFallback({ key, prompt: qaPrompt, temperature: 0.05 });
