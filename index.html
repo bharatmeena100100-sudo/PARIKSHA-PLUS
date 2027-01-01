@@ -37,6 +37,7 @@
         <input id="gateLoginEmailInput" type="email" placeholder="Email address" style="width:100%;margin-bottom:8px" />
         <input id="gateLoginPassInput" type="password" placeholder="Password" style="width:100%;margin-bottom:8px" />
         <button id="gateLoginBtn" class="primary-btn" type="button" style="width:100%">Login</button>
+        <button id="gateForgotPasswordBtn" class="pill-btn" type="button" style="width:100%;margin-top:8px">Forgot Password?</button>
       </div>
 
       <small id="gateStatusText" class="mode-sub" style="display:block;margin-top:8px" aria-live="polite"></small>
@@ -245,6 +246,7 @@
         <button id="signupBtn" class="pill-btn" type="button">Sign Up</button>
         <button id="googleLoginBtn" class="pill-btn" type="button">Continue with Google</button>
         <button id="logoutBtn" class="pill-btn" type="button">Logout</button>
+        <button id="forgotPasswordBtn" class="pill-btn" type="button">Forgot Password?</button>
       </div>
       <textarea id="firebaseConfigInput" rows="4" placeholder='{"apiKey":"...","projectId":"..."}' style="width:100%;margin-top:8px"></textarea>
       <button id="saveFirebaseCfgBtn" class="pill-btn" type="button" style="margin-top:6px">Save Firebase Config</button>
@@ -254,3 +256,7 @@
   <script type="module" src="./src/app.js"></script>
 </body>
 </html>
+```[cite: 5]
+
+### अगला छोटा कदम
+तीनों फ़ाइलें (`index.html`, `firebaseSync.js`, `app.js`) सेव करके push करें और `Ctrl + Shift + R` से रीलोड करें[cite: 3, 4, 5]। हो जाए तो बता दें — आगे **Forgot Password** या **already-logged-in** टेस्ट करते हैं।
