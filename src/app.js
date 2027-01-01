@@ -1166,7 +1166,28 @@ async function initApp() {
     e.returnValue = "";
   });
 
+  let generating = false;
   async function startTestFlow() {
+    if (generating) return;
+    generating = true;
+    const mockBtn = document.getElementById("createMockBtn");
+    if (mockBtn) mockBtn.disabled = true;
+    try {
+      await runTestFlow();
+    } catch (error) {
+      console.error("Test flow failed:", error);
+      showGenReport("सवाल जनरेट नहीं हो सके: " + String(error?.message || error));
+    } finally {
+      generating = false;
+      if (mockBtn) mockBtn.disabled = false;
+      if (genTestBtn) {
+        genTestBtn.disabled = false;
+        genTestBtn.textContent = I18N[lang]?.genTest || "Generate Test";
+      }
+    }
+  }
+
+  async function runTestFlow() {
     await blueprintReady;
     const apiKey = cache.getByokKey();
     if (!apiKey) {
@@ -1226,7 +1247,7 @@ async function initApp() {
     customTests = [newTest, ...customTests].slice(0, 8);
     storage.saveTests(customTests);
     renderCustomTests();
-    await syncCloudNow();
+    syncCloudNow(); // not awaited: an offline sync must not block the test or the button
 
     openPreExamInstructions({
       questions: cleanedQuestions,
