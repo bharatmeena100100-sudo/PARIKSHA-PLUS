@@ -263,7 +263,7 @@ export function upsertMistakesFromSession(session, analytics, testMeta = {}) {
     if (isWrong) reasons.push("wrong");
     if (isSkipped) reasons.push("skipped");
     if (isMarked) reasons.push("marked");
-    if (flaggedMap.has(q.id)) reasons.push("slow_90s");
+    if (flaggedMap.has(q.id)) reasons.push(`slow_${Math.max(30, Math.min(3600, finiteRecordNumber(session?.slowThresholdSec, 90)))}s`);
 
     const prev = byIdMap.get(q.id);
     byIdMap.set(q.id, {
